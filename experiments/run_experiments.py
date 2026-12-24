@@ -20,6 +20,10 @@ import os
 import sys
 import time
 import traceback
+import threading
+import multiprocessing
+import math
+import queue
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,13 +98,17 @@ def run_unit(exp, ds, rep, fold, tr, te, cfg, out_path, log_dir, synthetic, pipe
         X, y, ft = load_dataset(ds, synthetic)
         lines = []
         if pipeline == "protocol":
+            fold_t0 = time.perf_counter()
             res = run_outer_fold_protocol(ds, X, y, ft, rep, fold,
                                           np.asarray(tr), np.asarray(te), cfg,
                                           log=lambda m: lines.append(m))
+            res["fold_runtime_s"] = time.perf_counter() - fold_t0
         else:
+            fold_t0 = time.perf_counter()
             res = run_outer_fold(ds, X, y, ft, rep, fold,
                                  np.asarray(tr), np.asarray(te), cfg,
                                  log=lambda m: lines.append(m))
+            res["fold_runtime_s"] = time.perf_counter() - fold_t0
         res.update(experiment=exp, complete=True, config=cfg,
                    finished_at=dt.datetime.now().isoformat(timespec="seconds"))
         tmp = out_path.with_suffix(".tmp")
@@ -120,6 +128,465 @@ def run_unit(exp, ds, rep, fold, tr, te, cfg, out_path, log_dir, synthetic, pipe
         return dict(status="failed", seconds=time.perf_counter() - t0)
 
 
+def _atomic_json(path: Path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(json.dumps(value, indent=2, default=_np))
+    os.replace(tmp, path)
+
+
+class _PilotTimeout(Exception):
+    def __init__(self, elapsed_s: float, max_minutes: float):
+        super().__init__(
+            f"Production pilot exceeded the configured {max_minutes:g}-minute timeout")
+        self.elapsed_s = float(elapsed_s)
+        self.max_minutes = float(max_minutes)
+
+
+def validate_max_minutes(value):
+    if value is None:
+        raise ValueError("--max-minutes is required for production pilot mode")
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("--max-minutes must be a positive finite number") from exc
+    if not math.isfinite(parsed) or parsed <= 0:
+        raise ValueError("--max-minutes must be a positive finite number")
+    return parsed
+
+
+def _terminate_process_tree(pid: int):
+    try:
+        import psutil
+        process = psutil.Process(pid)
+        children = process.children(recursive=True)
+        process.terminate()
+        process.wait(timeout=2.0)
+        for child in reversed(children):
+            if child.is_running():
+                child.terminate()
+        gone, alive = psutil.wait_procs(children, timeout=2.0)
+        for child in alive:
+            child.kill()
+        if process.is_running():
+            process.kill()
+        return
+    except ImportError:
+        pass
+    except Exception:
+        pass
+
+    if os.name == "nt":
+        import ctypes
+        import ctypes.wintypes
+        PROCESS_TERMINATE = 0x0001
+        handle = ctypes.windll.kernel32.OpenProcess(
+            PROCESS_TERMINATE, False, int(pid))
+        if handle:
+            ctypes.windll.kernel32.TerminateProcess(handle, 1)
+            ctypes.windll.kernel32.CloseHandle(handle)
+    else:
+        os.kill(pid, 9)
+
+
+def _protocol_worker(ds, X, y, ft, repeat, fold, tr, te, cfg, result_queue):
+    def log(message):
+        result_queue.put(("log", str(message)))
+
+    try:
+        result = run_outer_fold_protocol(
+            ds, X, y, ft, repeat, fold, np.asarray(tr), np.asarray(te),
+            cfg, log=log)
+        result_queue.put(("result", result))
+    except BaseException as exc:
+        result_queue.put((
+            "error",
+            f"{type(exc).__name__}: {exc}",
+            traceback.format_exc(),
+        ))
+
+
+def _run_protocol_with_timeout(ds, X, y, ft, repeat, fold, tr, te, cfg,
+                               max_minutes, progress=None):
+    max_seconds = validate_max_minutes(max_minutes) * 60.0
+    context = multiprocessing.get_context("spawn")
+    result_queue = context.Queue()
+    process = context.Process(
+        target=_protocol_worker,
+        args=(ds, X, y, ft, repeat, fold, tr, te, dict(cfg), result_queue),
+    )
+    started = time.perf_counter()
+    process.start()
+    result = None
+    error = None
+
+    while process.is_alive():
+        elapsed = time.perf_counter() - started
+        if elapsed >= max_seconds:
+            _terminate_process_tree(process.pid)
+            process.join(timeout=2.0)
+            if process.is_alive():
+                process.kill()
+                process.join(timeout=2.0)
+            raise _PilotTimeout(elapsed, max_minutes)
+        try:
+            message = result_queue.get(timeout=0.05)
+            if message[0] == "log" and progress is not None:
+                progress(message[1])
+            elif message[0] == "result":
+                result = message[1]
+            elif message[0] == "error":
+                error = {"error": message[1], "traceback": message[2]}
+        except queue.Empty:
+            pass
+
+    process.join(timeout=2.0)
+    while True:
+        try:
+            message = result_queue.get(timeout=0.05)
+            if message[0] == "log" and progress is not None:
+                progress(message[1])
+            elif message[0] == "result":
+                result = message[1]
+            elif message[0] == "error":
+                error = {"error": message[1], "traceback": message[2]}
+        except queue.Empty:
+            break
+
+    elapsed = time.perf_counter() - started
+    if elapsed >= max_seconds:
+        raise _PilotTimeout(elapsed, max_minutes)
+    if error is not None:
+        raise RuntimeError(error["error"] + "\n" + error["traceback"])
+    if result is None:
+        raise RuntimeError(
+            f"Pilot protocol process exited without a result "
+            f"(exitcode={process.exitcode})")
+    return result, elapsed
+
+
+def _rss_mb():
+    try:
+        import psutil
+        return float(psutil.Process(os.getpid()).memory_info().rss / (1024 * 1024))
+    except ImportError:
+        pass
+    except Exception as exc:
+        raise RuntimeError(f"Unable to read process RSS with psutil: {exc}") from exc
+
+    if os.name == "nt":
+        import ctypes
+        import ctypes.wintypes
+
+        class ProcessMemoryCounters(ctypes.Structure):
+            _fields_ = [
+                ("cb", ctypes.wintypes.DWORD),
+                ("PageFaultCount", ctypes.wintypes.DWORD),
+                ("PeakWorkingSetSize", ctypes.c_size_t),
+                ("WorkingSetSize", ctypes.c_size_t),
+                ("QuotaPeakPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaPeakNonPagedPoolUsage", ctypes.c_size_t),
+                ("QuotaNonPagedPoolUsage", ctypes.c_size_t),
+                ("PagefileUsage", ctypes.c_size_t),
+                ("PeakPagefileUsage", ctypes.c_size_t),
+            ]
+
+        counters = ProcessMemoryCounters()
+        counters.cb = ctypes.sizeof(counters)
+        get_info = ctypes.windll.psapi.GetProcessMemoryInfo
+        get_info.argtypes = [
+            ctypes.wintypes.HANDLE,
+            ctypes.POINTER(ProcessMemoryCounters),
+            ctypes.wintypes.DWORD,
+        ]
+        get_info.restype = ctypes.wintypes.BOOL
+        if not get_info(ctypes.windll.kernel32.GetCurrentProcess(),
+                        ctypes.byref(counters), ctypes.sizeof(counters)):
+            raise RuntimeError("Unable to read Windows process working set")
+        return float(counters.WorkingSetSize / (1024 * 1024))
+    raise RuntimeError("Live RSS monitoring requires psutil or Windows process APIs")
+
+
+def _rss_tree_mb():
+    try:
+        import psutil
+        process = psutil.Process(os.getpid())
+        current = [process] + process.children(recursive=True)
+        rss_bytes = sum(
+            item.memory_info().rss
+            for item in current
+            if item.is_running()
+        )
+        return float(rss_bytes / (1024 * 1024))
+    except ImportError:
+        return _rss_mb()
+    except Exception:
+        return _rss_mb()
+
+
+class _RSSMonitor:
+    def __init__(self, path: Path, interval: float = 0.25):
+        self.path = path
+        self.interval = interval
+        self.peak_rss_mb = 0.0
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, daemon=True)
+
+    def start(self):
+        self.peak_rss_mb = max(self.peak_rss_mb, _rss_tree_mb())
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._thread.start()
+
+    def _run(self):
+        while not self._stop.wait(self.interval):
+            try:
+                rss_mb = _rss_tree_mb()
+                self.peak_rss_mb = max(self.peak_rss_mb, rss_mb)
+                with self.path.open("a", encoding="utf-8") as stream:
+                    stream.write(json.dumps({
+                        "timestamp": dt.datetime.now().isoformat(timespec="milliseconds"),
+                        "rss_mb": rss_mb,
+                        "peak_rss_mb": self.peak_rss_mb,
+                    }) + "\n")
+                    stream.flush()
+            except Exception:
+                break
+
+    def stop(self):
+        self._stop.set()
+        self._thread.join(timeout=2.0)
+        try:
+            final_rss_mb = _rss_tree_mb()
+            self.peak_rss_mb = max(self.peak_rss_mb, final_rss_mb)
+            with self.path.open("a", encoding="utf-8") as stream:
+                stream.write(json.dumps({
+                    "timestamp": dt.datetime.now().isoformat(timespec="milliseconds"),
+                    "rss_mb": final_rss_mb,
+                    "peak_rss_mb": self.peak_rss_mb,
+                    "final": True,
+                }) + "\n")
+        except Exception:
+            pass
+
+
+def _is_path_within(path: Path, parent: Path):
+    try:
+        path.resolve().relative_to(parent.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def validate_pilot_output(output: Path):
+    output = output.resolve()
+    forbidden = (
+        ROOT / "experiments" / "results_raw",
+        ROOT / "experiments" / "results_raw_synthetic",
+        ROOT / "experiments" / "configs",
+        ROOT / "experiments" / "logs",
+        ROOT / "experiments" / "experiment_manifest.csv",
+        ROOT / "experiments" / "experiment_manifest_synthetic.csv",
+    )
+    if output == ROOT:
+        raise ValueError("Pilot output must not be the repository root")
+    for protected in forbidden:
+        if output == protected or _is_path_within(output, protected):
+            raise ValueError(
+                f"Pilot output must be outside all production locations: {output}")
+    return output
+
+
+def run_production_pilot(ds, repeat, fold, alpha, cfg, P, output: Path,
+                         max_minutes=110.0):
+    max_minutes = validate_max_minutes(max_minutes)
+    output = validate_pilot_output(output)
+    if output.exists() and any(output.iterdir()):
+        raise ValueError(
+            f"Pilot output directory must be empty: {output}")
+    output.mkdir(parents=True, exist_ok=True)
+    result_dir = output / "results_raw" / "primary" / ds
+    result_dir.mkdir(parents=True, exist_ok=True)
+    result_path = result_dir / f"r{repeat}_f{fold}.json"
+    if result_path.exists():
+        raise ValueError(f"Pilot result already exists; refusing to reuse or overwrite it: {result_path}")
+
+    log_dir = output / "logs"
+    log_dir.mkdir(exist_ok=True)
+    progress_path = output / "progress.jsonl"
+    rss_path = output / "rss_samples.jsonl"
+    report_path = output / "PILOT_REPORT.json"
+    progress_path.touch(exist_ok=True)
+    rss_path.touch(exist_ok=True)
+    cfg_hash = hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest()
+
+    pilot_config = {
+        "pilot": True,
+        "isolated": True,
+        "dataset": ds,
+        "repeat": repeat,
+        "fold": fold,
+        "alpha": alpha,
+        "config": cfg,
+        "config_hash": cfg_hash,
+    }
+    _atomic_json(output / "pilot_config.json", pilot_config)
+
+    monitor = _RSSMonitor(rss_path)
+    started = time.perf_counter()
+    report = {
+        "status": "RUNNING",
+        "complete": False,
+        "dataset": ds,
+        "repeat": repeat,
+        "fold": fold,
+        "alpha": alpha,
+        "result_file": str(result_path),
+        "progress_file": str(progress_path),
+        "rss_file": str(rss_path),
+        "config_hash": cfg_hash,
+        "started_at": dt.datetime.now().isoformat(timespec="seconds"),
+    }
+    _atomic_json(report_path, report)
+
+    try:
+        initial_rss = _rss_tree_mb()
+        monitor.peak_rss_mb = initial_rss
+        monitor.start()
+    except Exception as exc:
+        report.update(status="FAILED", complete=False, error=str(exc),
+                      runtime_s=time.perf_counter() - started,
+                      peak_rss_mb=None)
+        _atomic_json(report_path, report)
+        failure = {
+            "dataset": ds, "repeat": repeat, "fold": fold,
+            "status": "failed", "complete": False, "error": str(exc),
+        }
+        _atomic_json(result_path, failure)
+        return dict(status="failed", seconds=report["runtime_s"], out=result_path)
+
+    def progress(message):
+        record = {
+            "timestamp": dt.datetime.now().isoformat(timespec="milliseconds"),
+            "dataset": ds,
+            "repeat": repeat,
+            "fold": fold,
+            "message": message,
+        }
+        with progress_path.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(record) + "\n")
+            stream.flush()
+
+    try:
+        X, y, ft = load_dataset(ds, False)
+        if ds == "early_diabetes_uci_529":
+            raw = pd.read_csv(ROOT / "data" / "raw" / "Diabetes" / "diabetes_data_upload.csv")
+            feasibility = diabetes_repeated_nested_preflight(
+                raw, "class", [c for c in raw.columns if c != "class"],
+                outer_seed=P["validation"]["outer_seed"],
+                outer_splits=P["validation"]["outer_splits"],
+                outer_repeats=P["validation"]["outer_repeats"],
+                inner_splits=P["validation"]["inner_splits"],
+                fitness_splits=P["validation"]["fitness_splits"],
+                global_seed=P["global_seed"])
+            if not feasibility.feasible:
+                raise RuntimeError("Diabetes nested preflight failed")
+            outer_splits = diabetes_outer_splits(
+                X, y, P["validation"]["outer_splits"],
+                P["validation"]["outer_repeats"], P["validation"]["outer_seed"])
+        else:
+            raise ValueError("Production pilot is restricted to early_diabetes_uci_529")
+
+        selected = [s for s in outer_splits if s[0] == repeat and s[1] == fold]
+        if len(selected) != 1:
+            raise ValueError(
+                f"Expected exactly one outer split, found {len(selected)} "
+                f"for repeat={repeat}, fold={fold}")
+        _, _, tr, te = selected[0]
+
+        fold_started = time.perf_counter()
+        result, fold_runtime = _run_protocol_with_timeout(
+            ds, X, y, ft, repeat, fold, tr, te,
+            dict(cfg, alpha_primary=alpha), max_minutes, progress=progress)
+        result["fold_runtime_s"] = fold_runtime
+        result.update(
+            experiment="primary",
+            complete=True,
+            config=dict(cfg, alpha_primary=alpha),
+            finished_at=dt.datetime.now().isoformat(timespec="seconds"),
+        )
+        monitor.stop()
+        runtime = time.perf_counter() - started
+        _atomic_json(result_path, result)
+        report.update(
+            status="COMPLETE",
+            complete=True,
+            runtime_s=runtime,
+            fold_runtime_s=fold_runtime,
+            peak_rss_mb=monitor.peak_rss_mb,
+            finished_at=dt.datetime.now().isoformat(timespec="seconds"),
+        )
+        _atomic_json(report_path, report)
+        progress_lines = []
+        for line in progress_path.read_text(encoding="utf-8").splitlines():
+            if line:
+                progress_lines.append(json.loads(line).get("message", ""))
+        (log_dir / f"primary_{ds}_r{repeat}_f{fold}.log").write_text(
+            "\n".join(progress_lines), encoding="utf-8")
+        return dict(status="ok", seconds=runtime, out=result_path)
+    except _PilotTimeout as exc:
+        monitor.stop()
+        runtime = time.perf_counter() - started
+        report.update(
+            status="TIMEOUT",
+            complete=False,
+            runtime_s=runtime,
+            elapsed_s=exc.elapsed_s,
+            max_minutes=exc.max_minutes,
+            fold_runtime_s=exc.elapsed_s,
+            peak_rss_mb=monitor.peak_rss_mb,
+            error=str(exc),
+            finished_at=dt.datetime.now().isoformat(timespec="seconds"),
+        )
+        _atomic_json(report_path, report)
+        failure = {
+            "dataset": ds, "repeat": repeat, "fold": fold,
+            "pipeline": "protocol", "status": "timeout",
+            "complete": False, "error": str(exc),
+            "elapsed_s": exc.elapsed_s,
+            "max_minutes": exc.max_minutes,
+        }
+        _atomic_json(result_path, failure)
+        (log_dir / f"primary_{ds}_r{repeat}_f{fold}.log").write_text(
+            str(exc), encoding="utf-8")
+        return dict(status="timeout", seconds=runtime, out=result_path)
+    except BaseException as exc:
+        monitor.stop()
+        runtime = time.perf_counter() - started
+        if isinstance(exc, KeyboardInterrupt):
+            status, error = "INTERRUPTED", "KeyboardInterrupt"
+        else:
+            status, error = "FAILED", f"{type(exc).__name__}: {exc}"
+        report.update(
+            status=status,
+            complete=False,
+            runtime_s=runtime,
+            peak_rss_mb=monitor.peak_rss_mb,
+            error=error,
+            finished_at=dt.datetime.now().isoformat(timespec="seconds"),
+        )
+        _atomic_json(report_path, report)
+        failure = {
+            "dataset": ds, "repeat": repeat, "fold": fold,
+            "pipeline": "protocol", "status": status.lower(),
+            "complete": False, "error": traceback.format_exc(),
+        }
+        _atomic_json(result_path, failure)
+        (log_dir / f"primary_{ds}_r{repeat}_f{fold}.log").write_text(
+            traceback.format_exc(), encoding="utf-8")
+        return dict(status=status.lower(), seconds=runtime, out=result_path)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--exp", default="primary")
@@ -131,6 +598,11 @@ def main():
     ap.add_argument("--pipeline", choices=["legacy", "protocol"], default="protocol")
     ap.add_argument("--budget", type=int)   # dry-run overrides only (synthetic)
     ap.add_argument("--runs", type=int)
+    ap.add_argument("--production-pilot", action="store_true")
+    ap.add_argument("--dataset")
+    ap.add_argument("--repeat", type=int)
+    ap.add_argument("--fold", type=int)
+    ap.add_argument("--output")
     ap.add_argument("--validate-config", action="store_true",
                     help="validate and print the approved protocol configuration without running units")
     a = ap.parse_args()
@@ -204,6 +676,37 @@ def main():
             "execution_authorized": False,
         }, indent=2, default=_np))
         return
+    if a.production_pilot:
+        if a.synthetic or a.budget or a.runs or a.datasets:
+            raise ValueError(
+                "Production pilot mode does not permit synthetic or parameter overrides")
+        try:
+            max_minutes = validate_max_minutes(a.max_minutes)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
+        if a.exp != "primary" or a.pipeline != "protocol":
+            raise ValueError(
+                "Production pilot mode requires --exp primary --pipeline protocol")
+        if a.n_jobs != 1:
+            raise ValueError("Production pilot mode requires --n-jobs 1")
+        if a.dataset != "early_diabetes_uci_529":
+            raise ValueError(
+                "Production pilot mode is restricted to early_diabetes_uci_529")
+        if a.repeat is None or a.fold is None or not a.output:
+            raise ValueError(
+                "Production pilot mode requires --repeat, --fold, and --output")
+        if a.repeat not in P["experiments"]["primary"]["repeats"]:
+            raise ValueError("Repeat is not approved by the primary experiment")
+        if a.fold not in range(P["validation"]["outer_splits"]):
+            raise ValueError("Fold is outside the approved 5-fold outer CV")
+        if abs(float(P["experiments"]["primary"]["alphas"][0]) - 0.95) > 1e-12:
+            raise ValueError("Production pilot requires the approved primary alpha")
+        cfg["alpha_primary"] = 0.95
+        result = run_production_pilot(
+            a.dataset, a.repeat, a.fold, 0.95, cfg, P, Path(a.output),
+            max_minutes=max_minutes)
+        print(json.dumps(result, indent=2, default=_np), flush=True)
+        return 0 if result["status"] == "ok" else 1
     if a.budget or a.runs:
         assert a.synthetic, "budget/run overrides are allowed only for synthetic dry runs"
         cfg["budget"] = a.budget or cfg["budget"]; cfg["optimizer_runs"] = a.runs or cfg["optimizer_runs"]

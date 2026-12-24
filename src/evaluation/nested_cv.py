@@ -242,6 +242,7 @@ def run_outer_fold_protocol(ds, X, y, ftypes, rep, fold, tr_idx, te_idx, cfg,
     This orchestration is separate from the legacy run_outer_fold() so protocol
     infrastructure can be verified before replacing experiment entry points.
     """
+    fold_t0 = time.perf_counter()
     gseed = cfg["global_seed"]
     stage_started = {}
     pilot_method = cfg.get("pilot_method", "ALL")
@@ -696,7 +697,7 @@ def run_outer_fold_protocol(ds, X, y, ftypes, rep, fold, tr_idx, te_idx, cfg,
         "selections": selections,
         "optimizer_runs": optimizer_runs,
         "shap": shap_rows,
-        "fold_runtime_s": 0.0,
+        "fold_runtime_s": time.perf_counter() - fold_t0,
         "outer_run_requests": [r["n_requests"] for r in final_runs],
         "split_manifests": split_manifests,
         "inner_mi_eligibility": inner_mi_eligibility_records,
