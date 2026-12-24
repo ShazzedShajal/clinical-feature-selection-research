@@ -1,0 +1,33 @@
+{
+  "run_id": "pilot_diagnostic_20261225_001651",
+  "pilot": true,
+  "label": "PILOT - NOT FOR FINAL RESEARCH ANALYSIS",
+  "dataset": "early_diabetes_uci_529",
+  "method": "ALL",
+  "outer_splits_requested": 1,
+  "status": "COMPLETE",
+  "config": {
+    "global_seed": 2026,
+    "methods": [
+      "ALL"
+    ],
+    "inner_splits": 3,
+    "fitness_splits": 3,
+    "fitness_n_estimators": 300,
+    "inner_validation_rf_trees": 300,
+    "final_rf_trees": 300,
+    "optimizers": [],
+    "alpha_primary": 0.95,
+    "optimizer_runs": 1,
+    "budget": 20,
+    "pop": 20
+  },
+  "config_hash": "ea4c62c39b7082453b3ec90857dd6397993835036693240487a16796d2f06935",
+  "random_seeds": {
+    "global_seed": 2026
+  },
+  "started_at": "2026-12-25T00:16:51",
+  "production_config_unchanged": true,
+  "finished_at": "2026-12-25T00:17:24",
+  "runtime_s": 33.01653439999973
+}

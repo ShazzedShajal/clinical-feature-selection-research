@@ -1,0 +1,96 @@
+record_id,query,title_or_identifier,source_seen,decision,reason,paper_id
+S001,Q01,A Stable Combinatorial PSO for Scalable Feature Selection in Gene Expression Data (arXiv 1901.08619),arXiv,exclude,high-dimensional gene expression; preprint,
+S002,Q01,Binary Sine Cosine Algorithms for Feature Selection from Medical Data,arXiv/ACIJ,include-background,binary metaheuristic on UCI medical data; venue quality uncertain,P29
+S003,Q01,An Efficient Binary Sand Cat Swarm Optimization ... High-Dimensional Biomedical Data,PMC,include-background,binary metaheuristic; high-dimensional not small tabular,P30
+S004,Q01,Dataset Optimization for Chronic Disease Prediction with Bio-Inspired Feature Selection,arXiv,include-background,preprint (not peer reviewed),P37
+S005,Q01,An improved mountain gazelle optimizer ... medical feature selection,PMC,exclude,novel-algorithm benchmark; not inspected beyond snippet; out of scope for core comparison,
+S006,Q01,Cancer microarray data feature selection using multi-objective BPSO,PMC,include-background,contrast: genuine multi-objective BPSO,P31
+S007,Q01,IEEE document 8662586 (BPSO FS),IEEE Xplore snippet,exclude,metadata not visible (no title/authors in snippet); unverifiable,
+S008,Q01,PSO feature selection breast cancer (s44196-024-00428-5),Springer PDF snippet,exclude,breast cancer datasets outside planned scope; methods not inspected,
+S009,Q02,Review of Swarm Intelligence-based Feature Selection Methods (arXiv 2008.04103),arXiv,exclude,preprint review; superseded by P16/P17 for survey role,
+S010,Q02,Explorative Binary Gray Wolf Optimizer with Quadratic Interpolation,PMC,include,recent BGWO variant (background on BGWO formulations),P32
+S011,Q02,Binary Optimization Using Hybrid Grey Wolf Optimization for Feature Selection,Griffith repository,include,BGWO hybrid formulation,P20
+S012,Q02,Binary grey wolf optimization approaches for feature selection,KB library/crossref,include,foundational BGWO,P15
+S013,Q02,An Excited Binary Grey Wolf Optimizer ... Highly Dimensional Datasets,SCITEPRESS,exclude,high-dimensional; conference not inspected,
+S014,Q02,Evolutionary binary feature selection using adaptive ebola optimization search,PLOS ONE (PMC),exclude,high-dimensional novel algorithm,
+S015,Q02,Improved Binary Grey Wolf Optimization (KSEM 2021),Springer via unpaywall,exclude,not inspected beyond snippet,
+S016,Q02,Two-stage improved Grey Wolf optimization ... high-dimensional data (s40747-021-00452-4),crossref record,exclude,high-dimensional,
+S017,Q02,Grey wolf optimizer with self-repulsion strategy (PMC11997091),PMC,exclude,novel algorithm; not small clinical tabular focus,
+S018,Q03,A Tri-Stage Wrapper-Filter Feature Selection Framework for Disease Classification,PMC/MDPI,include,hybrid MI-ensemble filter + WOA wrapper on disease data,P25
+S019,Q03,Adaptive ensemble of multivariate filters with Harris Hawks optimization ... medical diagnosis (PeerJ CS 3739),crossref record,exclude-pending,relevant hybrid MMI + HHO; year/venue details not verified in time -> pending human check,
+S020,Q03,Hybrid feature selection-enabled linear SVM (Tehran Univ Med J 2022),DOAJ,exclude,hybrid MI ranking + SVM; venue/methods not inspected,
+S021,Q03,A Hybrid Swarm Intelligence Based FS Algorithm for High Dimensional Datasets,EKB journal,exclude,high-dimensional; venue quality uncertain,
+S022,Q03,HFRWM2 hybrid feature ranking with HHO (J Comput Des Eng),OUP,exclude,not clinical tabular focus; not inspected,
+S023,Q03,Comparative hybrid filtering + metaheuristic (Turk J Elec Eng),TUBITAK,exclude,not inspected beyond snippet,
+S024,Q04,Intelligent Diagnostic prediction and Classification System for CKD,Nature/PMC,include,CKD hybrid filter + ACO (metadata/abstract only),P22
+S025,Q04,Advanced CKD detection through optimized metaheuristic modeling,DOAJ/PMC,include,UCI CKD + BGWO; full text extracted,P21
+S026,Q04,Enhanced early CKD prediction using hybrid waterwheel plant algorithm for DNN optimization,eScholarship/PMC,exclude,DNN hyperparameter optimisation not feature selection; oversampling,
+S027,Q04,Early Detection and Diagnosis of CKD Based on Selected Predominant Features (J Healthc Eng 2023),PMC,exclude-pending,relevant CKD FS; not inspected in time,
+S028,Q04,Co-Evolutionary Metaheuristic-HDBSCAN ... eGFR-Based CKD Prediction (ICML 2026 page),icml.cc,exclude,different dataset (>70 features longitudinal); regression target,
+S029,Q04,Improving CKD Detection Efficiency: Fine Tuned CatBoost and Nature-Inspired Algorithms with XAI (arXiv 2504.04262),arXiv,exclude,preprint,
+S030,Q05,Feature selection methods ... heart disease prediction (Noroozi et al. 2023),Nature,include,Cleveland; filter vs wrapper vs evolutionary; full text extracted,P23
+S031,Q05,Empirical exploration of whale optimisation algorithm for heart disease prediction,PMC,include,heart datasets incl. Cleveland; WOA wrapper; full text extracted,P24
+S032,Q05,Hybrid Stacked-Genetic approach heart disease (arXiv 2103.08175),arXiv,exclude,preprint,
+S033,Q05,Heart disease FS (journal.ugm.ac.id IJITEE),UGM journal,exclude,not inspected; venue quality uncertain,
+S034,Q05,Comparison of FS methods heart disease (arXiv 2503.16577),arXiv,exclude,preprint,
+S035,Q05,Genetic Algorithms as a Feature Selection Tool in Heart Failure Disease (Hull repository),institutional repository,exclude,heart failure dataset different from Cleveland; not inspected,
+S036,Q05,Analyzing the impact of feature selection on the accuracy of heart disease prediction (arXiv 2206.03239),arXiv,exclude,preprint,
+S037,Q05,GA-wrapped naive Bayes CAD (SlideShare),SlideShare,exclude,non-scholarly host,
+S038,Q06,Efficient prediction of early-stage diabetes using XGBoost with RF feature selection,Springer PDF,include,Sylhet dataset FS,P26
+S039,Q06,Improved ensemble-based ML with feature optimization for early diabetes (arXiv 2512.02023),arXiv,exclude,BRFSS dataset; preprint,
+S040,Q06,Attention-enhanced DBN early diabetes risk (s41870-025-02459-3),Springer,exclude,deep learning; not inspected,
+S041,Q06,UCI dataset 529 landing page,UCI,include,dataset provenance,P34
+S042,Q06,Classification models for likelihood prediction of diabetes at early stage using feature selection,Emerald,include,Sylhet dataset FS,P27
+S043,Q06,IoT-edge-blockchain diabetes system (arXiv 2211.07643),arXiv,exclude,preprint; systems paper,
+S044,Q07,On the Stability of Feature Selection Algorithms,JMLR,include,stability estimator,P08
+S045,Q07,Measuring the Stability of Feature Selection (ECML-PKDD conference version),Manchester repository,exclude,duplicate line of work superseded by P08,
+S046,Q07,An Importance Weighted Feature Selection Stability Measure (JMLR 2021),JMLR,exclude-pending,relevant; not inspected in time,
+S047,Q07,Utilizing stability criteria ... microbiome (arXiv 2012.00001),arXiv,exclude,preprint; microbiome,
+S048,Q08,On Leakage in Machine Learning Pipelines (arXiv 2311.04179),arXiv,include-background,preprint,P36
+S049,Q08,Measuring the bias of incorrect application of feature selection when using CV in radiomics,PMC,include,empirical leakage bias of FS before CV,P04
+S050,Q08,Not All Data Leakage Is Equal (arXiv 2611.18598),arXiv,exclude,preprint,
+S051,Q08,Systematic study of data leakage (UFRGS thesis),thesis repository,exclude,thesis (grey literature),
+S052,Q08,Don't Push the Button! data leakage risks (arXiv 2401.13796),arXiv,exclude,preprint,
+S053,Q08,Structural neuroimaging as clinical predictor review (arXiv 1806.03512),arXiv,exclude,neuroimaging; preprint,
+S054,Q08,Model validation scenario-based guide nested group CV (arXiv 2610.01284),arXiv,exclude,preprint,
+S055,Q09,Gallstone ML with Sand Cat Swarm Optimization + SHAP + DiCE (PMC12431373),PMC,exclude-pending,metaheuristic FS + SHAP on clinical tabular data; directly relevant to SHAP theme but not inspected in time,
+S056,Q09,FS + SHAP disease prediction (s10586-026-05946-9),Springer,exclude,not inspected,
+S057,Q09,FOX-optimized radiomics XGBoost + SHAP (arXiv 2407.05051),arXiv,exclude,preprint; radiomics,
+S058,Q09,PSO-XAI breast cancer (arXiv 2510.20611),arXiv,exclude,preprint,
+S059,Q09,SHAP-guided FS urinary tract (arXiv 2510.19896),arXiv,exclude,preprint,
+S060,Q09,ACO + SHAP/LIME kidney disease prediction (Applied Sciences 15(6):2960),MDPI,exclude-pending,relevant (kidney + ACO + SHAP); not inspected in time,
+S061,Q09,Heart disease prediction protocol with GAN + metaheuristic FS + XAI (JoVE),JoVE,exclude,methods article not inspected,
+S062,Q09,Appendix cancer SHAP-based feature engineering (EMJ 2025),PMC,exclude,not metaheuristic,
+S063,Q09,Selecting interpretability techniques for healthcare ML (arXiv 2406.10213),arXiv,exclude,preprint,
+S064,Q10,Feature Selection Problem and Metaheuristics: SLR,MDPI/PMC,include,survey,P17
+S065,Q10,SLR on meta-heuristic FS for text classification (PeerJ CS 2024),PMC,exclude,text classification domain,
+S066,Q10,Survey on pioneering metaheuristic algorithms 2019-2024 (arXiv 2501.14769),arXiv,exclude,preprint,
+S067,Q11,TRIPOD+AI statement,BMJ/ORA,include,reporting guideline,P05
+S068,Q12,Advantages of MCC over F1 and accuracy,PMC,include,metric,P06
+S069,Q12,MCC more reliable than balanced accuracy ...,PMC,include,metric,P07
+S070,Q12,MCC should replace ROC AUC (BioData Mining 2023),PMC,exclude,position paper; not needed beyond P06/P07,
+S071,Q13,Bias in error estimation when using CV for model selection,PMC,include,nested CV,P01
+S072,Q13,A Bias Correction for the Minimum Error Rate in Cross-validation (Tibshirani & Tibshirani),CMU PDF,exclude,not inspected beyond snippet; venue not captured,
+S073,Q14,S-shaped versus V-shaped transfer functions for BPSO,ScienceDirect/researchr,include,transfer functions,P14
+S074,Q14,S-Shaped vs V-Shaped Transfer Functions for Ant Lion Optimization in FS,ACM/arXiv,exclude,different optimizer; background only,
+S075,Q15,Inference for the Generalization Error (NIPS 1999 version),NeurIPS,exclude,duplicate version of P09,
+S076,Q15,Constructing Confidence Intervals for the Generalization Error (TMLR 2025; arXiv 2409.18836),arXiv/OpenReview,exclude-pending,relevant to CI methodology; not inspected in time,
+S077,Q16,A Survey on Evolutionary Computation Approaches to Feature Selection,Birmingham repository,include,survey,P16
+S078,Q17,A Unified Approach to Interpreting Model Predictions,NeurIPS,include,SHAP,P11
+S079,Q18,From local explanations to global understanding with XAI for trees,PubMed/PMC,include,TreeSHAP,P12
+S080,Q19,Leakage and the reproducibility crisis in ML-based science,PMC,include,leakage,P03
+S081,Q20,Selection bias in gene extraction (PNAS 2002),PMC,include,selection bias,P02
+S082,Q21,A discrete binary version of the particle swarm algorithm,Scilit,include,BPSO foundation,P13
+S083,Q21,Binary Restructuring PSO (Biomimetics 2023),PMC,exclude,novel variant not compared,
+S084,Q23,Mutual Information between Discrete and Continuous Data Sets,PMC,include,MI estimator,P18
+S085,Q23,Estimating mutual information (PRE 2004),Rutgers-hosted PDF,include,MI estimator,P19
+S086,Q24,UCI CKD dataset 336 page/API,UCI,include,dataset provenance,P33
+S087,Q24,UCI Heart Disease dataset 45 page,UCI,include,dataset provenance,P35
+S088,Q24,Processed CKD dataset (matthew-brett.github.io),course website,exclude,unofficial mirror (not used as data source),
+S089,Q27,Likelihood Prediction of Diabetes at Early Stage Using Data Mining Techniques,Springer,include,dataset intro paper,P28
+S090,Q27,Ensemble approach early-stage diabetes (Sensors 2022),PMC,exclude-pending,Sylhet dataset ML; not inspected in time,
+S091,Q27,Integrated classification and association rule early-stage diabetes (Healthcare 2022),PMC,exclude-pending,Sylhet dataset ML; not inspected in time,
+S092,Q28,Evaluating the replicability of significance tests ...,Springer/Waikato,include,statistics,P10
+S093,Q28,Estimating replicability of classifier learning experiments (ICML 2004),icml.cc,exclude,related but P10 sufficient,
+S094,Q28,Statistical comparisons of classifiers over multiple data sets (Demšar 2006 JMLR),JMLR,exclude-pending,relevant for multi-dataset comparison; metadata not fully captured,
+S095,Q22,Inference for the Generalization Error (Machine Learning 52:239-281),ML Anthology,include,corrected resampled t-test,P09

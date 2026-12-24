@@ -1,0 +1,58 @@
+# Project configuration (Phase 0). Experiment-level settings are frozen later in
+# configs/protocol_config.yaml (Phase 3). Values here follow Appendix A of the master spec.
+project:
+  name: clinical_hybrid_feature_selection
+  global_seed: 2026
+  timezone: Asia/Dhaka
+paths:
+  raw: data/raw
+  interim: data/interim
+  processed: data/processed
+  results_raw: experiments/results_raw
+  results_processed: experiments/results_processed
+  logs: experiments/logs
+  figures: reports/figures
+  tables: reports/tables
+datasets:
+  candidates: [ckd_uci_336, cleveland_uci_45, early_diabetes_uci_529]
+  reserve: [ckd_risk_factor_uci_857]
+  registry:
+    ckd_uci_336:
+      landing: https://archive.ics.uci.edu/dataset/336/chronic+kidney+disease
+    cleveland_uci_45:
+      landing: https://archive.ics.uci.edu/dataset/45/heart+disease
+    early_diabetes_uci_529:
+      landing: https://archive.ics.uci.edu/dataset/529/early+stage+diabetes+risk+prediction
+    ckd_risk_factor_uci_857:
+      landing: https://archive.ics.uci.edu/dataset/857/ckd+risk+factor
+validation:
+  outer: repeated_stratified_k_fold
+  outer_splits: 5
+  outer_repeats: 2
+  inner_splits: 3
+metrics:
+  primary: mcc
+  secondary: [f1, sensitivity, specificity, precision, roc_auc, average_precision]
+feature_selection:
+  filter: mutual_information
+  optimizers: [bpso, bgwo, bga]
+  alpha_grid: [0.90, 0.95, 0.98]
+  equal_fitness_evaluation_budget: true
+  require_nonempty_subset: true
+models:
+  wrapper_fitness: random_forest
+  final_candidates: [random_forest, xgboost]
+explainability:
+  method: shap
+  causal_claims_allowed: false
+compute_budget:
+  # Hardware: 2 CPU cores, 7 GB RAM, no GPU (see environment_report.md).
+  # Provisional; replaced by measured pilot cost in Phase 4.
+  cpu_cores: 2
+  max_total_experiment_hours_target: 3
+reporting:
+  save_fold_level_predictions: true
+  save_selected_features: true
+  save_runtime: true
+  save_random_seeds: true
+  save_environment: true

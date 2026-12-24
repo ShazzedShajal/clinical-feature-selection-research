@@ -1,0 +1,12 @@
+{
+  "total_candidate_requests": 100,
+  "unique_candidate_evaluations": 100,
+  "cache_hits": 0,
+  "failed_evaluations": 0,
+  "completed_fitness_evaluations": 100,
+  "actual_optimizer_run_count": 5,
+  "budget_exhausted": true,
+  "rf_fits": 300,
+  "accounting_scope": "Reconstructed from 3 inner-fold runs, 1 outer-training selected rerun, and 1 persisted final wrapper run; persisted optimizer_runs contains only final wrapper record",
+  "persisted_optimizer_run_count": 1
+}

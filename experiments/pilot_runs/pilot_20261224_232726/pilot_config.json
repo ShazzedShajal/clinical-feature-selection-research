@@ -1,0 +1,23 @@
+{
+  "pilot": true,
+  "label": "PILOT - NOT FOR FINAL RESEARCH ANALYSIS",
+  "run_id": "pilot_20261224_232726",
+  "config": {
+    "global_seed": 2026,
+    "inner_splits": 3,
+    "fitness_splits": 3,
+    "fitness_n_estimators": 300,
+    "inner_validation_rf_trees": 300,
+    "final_rf_trees": 300,
+    "optimizers": [
+      "bpso",
+      "bgwo",
+      "bga"
+    ],
+    "alpha_primary": 0.95,
+    "optimizer_runs": 1,
+    "budget": 20,
+    "pop": 20
+  },
+  "config_hash": "139268bd5a666973ea4496791ee98d8b5d8e769e22cb5b1a5d6715feb421a705"
+}

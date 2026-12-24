@@ -1,0 +1,9 @@
+dataset,method,tn,fp,fn,tp
+synthetic_ckdlike,ALL,107,55,25,213
+synthetic_ckdlike,MI,114,48,29,209
+synthetic_ckdlike,BPSO,116,46,26,212
+synthetic_ckdlike,BGWO,109,53,30,208
+synthetic_ckdlike,BGA,117,45,19,219
+synthetic_ckdlike,MI+BPSO,124,38,34,204
+synthetic_ckdlike,MI+BGWO,115,47,29,209
+synthetic_ckdlike,MI+BGA,120,42,30,208

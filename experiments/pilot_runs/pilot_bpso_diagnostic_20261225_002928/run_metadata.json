@@ -1,0 +1,35 @@
+{
+  "run_id": "pilot_bpso_diagnostic_20261225_002928",
+  "pilot": true,
+  "label": "REDUCED PILOT - NOT FOR FINAL RESEARCH ANALYSIS",
+  "dataset": "early_diabetes_uci_529",
+  "method": "BPSO",
+  "outer_splits_requested": 1,
+  "status": "FAILED",
+  "config": {
+    "global_seed": 2026,
+    "methods": [
+      "BPSO"
+    ],
+    "inner_splits": 3,
+    "fitness_splits": 3,
+    "fitness_n_estimators": 300,
+    "inner_validation_rf_trees": 300,
+    "final_rf_trees": 300,
+    "optimizers": [
+      "bpso"
+    ],
+    "alpha_primary": 0.95,
+    "optimizer_runs": 1,
+    "budget": 20,
+    "pop": 20,
+    "pilot_method": "BPSO",
+    "pilot_wrapper_only": true,
+    "instrument_bpso": true
+  },
+  "config_hash": "2fa57f09e4fa1cc4dc64f561f00d1eb4597c959941be98fef84b05138439657c",
+  "started_at": "2026-12-25T00:29:28",
+  "finished_at": "2026-12-25T00:32:00",
+  "runtime_s": 151.7078122999992,
+  "error": "KeyError: 'ALL'"
+}

@@ -1,0 +1,22 @@
+{
+  "pilot": "PILOT - NOT FOR FINAL RESEARCH ANALYSIS",
+  "status": "interrupted",
+  "units": [
+    {"dataset": "early_diabetes_uci_529", "method": "ALL", "status": "incomplete"},
+    {"dataset": "early_diabetes_uci_529", "method": "MI", "status": "incomplete"},
+    {"dataset": "early_diabetes_uci_529", "method": "BPSO", "status": "incomplete"},
+    {"dataset": "early_diabetes_uci_529", "method": "BGWO", "status": "incomplete"},
+    {"dataset": "early_diabetes_uci_529", "method": "BGA", "status": "incomplete"},
+    {"dataset": "early_diabetes_uci_529", "method": "MI+BPSO", "status": "incomplete"},
+    {"dataset": "early_diabetes_uci_529", "method": "MI+BGWO", "status": "incomplete"},
+    {"dataset": "early_diabetes_uci_529", "method": "MI+BGA", "status": "incomplete"},
+    {"dataset": "cleveland_uci_45", "method": "ALL", "status": "missing"},
+    {"dataset": "cleveland_uci_45", "method": "MI", "status": "missing"},
+    {"dataset": "cleveland_uci_45", "method": "BPSO", "status": "missing"},
+    {"dataset": "cleveland_uci_45", "method": "BGWO", "status": "missing"},
+    {"dataset": "cleveland_uci_45", "method": "BGA", "status": "missing"},
+    {"dataset": "cleveland_uci_45", "method": "MI+BPSO", "status": "missing"},
+    {"dataset": "cleveland_uci_45", "method": "MI+BGWO", "status": "missing"},
+    {"dataset": "cleveland_uci_45", "method": "MI+BGA", "status": "missing"}
+  ]
+}

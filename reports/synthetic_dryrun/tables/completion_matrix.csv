@@ -1,0 +1,9 @@
+dataset,method,random_forest,xgboost
+synthetic_ckdlike,ALL,10,10
+synthetic_ckdlike,BGA,10,10
+synthetic_ckdlike,BGWO,10,10
+synthetic_ckdlike,BPSO,10,10
+synthetic_ckdlike,MI,10,10
+synthetic_ckdlike,MI+BGA,10,10
+synthetic_ckdlike,MI+BGWO,10,10
+synthetic_ckdlike,MI+BPSO,10,10

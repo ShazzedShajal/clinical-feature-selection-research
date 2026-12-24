@@ -1,0 +1,1569 @@
+{
+  "integrity": {
+    "early_diabetes_uci_529": {
+      "path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\data\\raw\\Diabetes\\diabetes_data_upload.csv",
+      "sha256": "7889d9d0beb7dd1ccc58da99f72763f16afb259b5dbbaa086f8195366ff66137",
+      "expected_hash": "7889d9d0beb7dd1ccc58da99f72763f16afb259b5dbbaa086f8195366ff66137"
+    },
+    "cleveland_uci_45": {
+      "path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\data\\raw\\Heart_Disease\\processed.cleveland.data",
+      "sha256": "a74b7efa387bc9d108d7d0115d831fe9b414b29ae7124f331b622b4efa0427c8",
+      "expected_hash": "a74b7efa387bc9d108d7d0115d831fe9b414b29ae7124f331b622b4efa0427c8"
+    },
+    "cleveland_official_provenance_confirmed": false
+  },
+  "diabetes": {
+    "n_rows": 520,
+    "n_groups": 251,
+    "n_duplicate_groups": 107,
+    "n_rows_in_duplicate_groups": 376,
+    "n_excess_duplicate_copies": 269,
+    "outer": {
+      "name": "outer",
+      "feasible": true,
+      "folds": [
+        {
+          "fold": 0,
+          "train_rows": 399,
+          "test_rows": 121,
+          "train_groups": 202,
+          "test_groups": 49,
+          "train_counts": {
+            "Negative": 138,
+            "Positive": 261
+          },
+          "test_counts": {
+            "Negative": 62,
+            "Positive": 59
+          },
+          "group_overlap": 0
+        },
+        {
+          "fold": 1,
+          "train_rows": 420,
+          "test_rows": 100,
+          "train_groups": 201,
+          "test_groups": 50,
+          "train_counts": {
+            "Negative": 174,
+            "Positive": 246
+          },
+          "test_counts": {
+            "Negative": 26,
+            "Positive": 74
+          },
+          "group_overlap": 0
+        },
+        {
+          "fold": 2,
+          "train_rows": 428,
+          "test_rows": 92,
+          "train_groups": 201,
+          "test_groups": 50,
+          "train_counts": {
+            "Negative": 162,
+            "Positive": 266
+          },
+          "test_counts": {
+            "Negative": 38,
+            "Positive": 54
+          },
+          "group_overlap": 0
+        },
+        {
+          "fold": 3,
+          "train_rows": 409,
+          "test_rows": 111,
+          "train_groups": 200,
+          "test_groups": 51,
+          "train_counts": {
+            "Negative": 157,
+            "Positive": 252
+          },
+          "test_counts": {
+            "Negative": 43,
+            "Positive": 68
+          },
+          "group_overlap": 0
+        },
+        {
+          "fold": 4,
+          "train_rows": 424,
+          "test_rows": 96,
+          "train_groups": 200,
+          "test_groups": 51,
+          "train_counts": {
+            "Negative": 169,
+            "Positive": 255
+          },
+          "test_counts": {
+            "Negative": 31,
+            "Positive": 65
+          },
+          "group_overlap": 0
+        }
+      ]
+    },
+    "inner": [
+      {
+        "name": "outer_0_inner",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 259,
+            "test_rows": 140,
+            "train_groups": 134,
+            "test_groups": 68,
+            "train_counts": {
+              "Negative": 85,
+              "Positive": 174
+            },
+            "test_counts": {
+              "Negative": 53,
+              "Positive": 87
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 261,
+            "test_rows": 138,
+            "train_groups": 135,
+            "test_groups": 67,
+            "train_counts": {
+              "Negative": 97,
+              "Positive": 164
+            },
+            "test_counts": {
+              "Negative": 41,
+              "Positive": 97
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 278,
+            "test_rows": 121,
+            "train_groups": 135,
+            "test_groups": 67,
+            "train_counts": {
+              "Negative": 94,
+              "Positive": 184
+            },
+            "test_counts": {
+              "Negative": 44,
+              "Positive": 77
+            },
+            "group_overlap": 0
+          }
+        ]
+      },
+      {
+        "name": "outer_1_inner",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 302,
+            "test_rows": 118,
+            "train_groups": 135,
+            "test_groups": 66,
+            "train_counts": {
+              "Negative": 118,
+              "Positive": 184
+            },
+            "test_counts": {
+              "Negative": 56,
+              "Positive": 62
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 288,
+            "test_rows": 132,
+            "train_groups": 134,
+            "test_groups": 67,
+            "train_counts": {
+              "Negative": 131,
+              "Positive": 157
+            },
+            "test_counts": {
+              "Negative": 43,
+              "Positive": 89
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 250,
+            "test_rows": 170,
+            "train_groups": 133,
+            "test_groups": 68,
+            "train_counts": {
+              "Negative": 99,
+              "Positive": 151
+            },
+            "test_counts": {
+              "Negative": 75,
+              "Positive": 95
+            },
+            "group_overlap": 0
+          }
+        ]
+      },
+      {
+        "name": "outer_2_inner",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 290,
+            "test_rows": 138,
+            "train_groups": 135,
+            "test_groups": 66,
+            "train_counts": {
+              "Negative": 111,
+              "Positive": 179
+            },
+            "test_counts": {
+              "Negative": 51,
+              "Positive": 87
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 279,
+            "test_rows": 149,
+            "train_groups": 133,
+            "test_groups": 68,
+            "train_counts": {
+              "Negative": 116,
+              "Positive": 163
+            },
+            "test_counts": {
+              "Negative": 46,
+              "Positive": 103
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 287,
+            "test_rows": 141,
+            "train_groups": 134,
+            "test_groups": 67,
+            "train_counts": {
+              "Negative": 97,
+              "Positive": 190
+            },
+            "test_counts": {
+              "Negative": 65,
+              "Positive": 76
+            },
+            "group_overlap": 0
+          }
+        ]
+      },
+      {
+        "name": "outer_3_inner",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 281,
+            "test_rows": 128,
+            "train_groups": 135,
+            "test_groups": 65,
+            "train_counts": {
+              "Negative": 115,
+              "Positive": 166
+            },
+            "test_counts": {
+              "Negative": 42,
+              "Positive": 86
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 271,
+            "test_rows": 138,
+            "train_groups": 133,
+            "test_groups": 67,
+            "train_counts": {
+              "Negative": 111,
+              "Positive": 160
+            },
+            "test_counts": {
+              "Negative": 46,
+              "Positive": 92
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 266,
+            "test_rows": 143,
+            "train_groups": 132,
+            "test_groups": 68,
+            "train_counts": {
+              "Negative": 88,
+              "Positive": 178
+            },
+            "test_counts": {
+              "Negative": 69,
+              "Positive": 74
+            },
+            "group_overlap": 0
+          }
+        ]
+      },
+      {
+        "name": "outer_4_inner",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 279,
+            "test_rows": 145,
+            "train_groups": 134,
+            "test_groups": 66,
+            "train_counts": {
+              "Negative": 109,
+              "Positive": 170
+            },
+            "test_counts": {
+              "Negative": 60,
+              "Positive": 85
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 285,
+            "test_rows": 139,
+            "train_groups": 133,
+            "test_groups": 67,
+            "train_counts": {
+              "Negative": 106,
+              "Positive": 179
+            },
+            "test_counts": {
+              "Negative": 63,
+              "Positive": 76
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 284,
+            "test_rows": 140,
+            "train_groups": 133,
+            "test_groups": 67,
+            "train_counts": {
+              "Negative": 123,
+              "Positive": 161
+            },
+            "test_counts": {
+              "Negative": 46,
+              "Positive": 94
+            },
+            "group_overlap": 0
+          }
+        ]
+      }
+    ],
+    "fitness": [
+      {
+        "name": "outer_0_inner_0_fitness",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 178,
+            "test_rows": 81,
+            "train_groups": 90,
+            "test_groups": 44,
+            "train_counts": {
+              "Negative": 66,
+              "Positive": 112
+            },
+            "test_counts": {
+              "Negative": 19,
+              "Positive": 62
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 171,
+            "test_rows": 88,
+            "train_groups": 88,
+            "test_groups": 46,
+            "train_counts": {
+              "Negative": 66,
+              "Positive": 105
+            },
+            "test_counts": {
+              "Negative": 19,
+              "Positive": 69
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 169,
+            "test_rows": 90,
+            "train_groups": 90,
+            "test_groups": 44,
+            "train_counts": {
+              "Negative": 38,
+              "Positive": 131
+            },
+            "test_counts": {
+              "Negative": 47,
+              "Positive": 43
+            },
+            "group_overlap": 0
+          }
+        ]
+      },
+      {
+        "name": "outer_0_inner_1_fitness",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 172,
+            "test_rows": 89,
+            "train_groups": 91,
+            "test_groups": 44,
+            "train_counts": {
+              "Negative": 74,
+              "Positive": 98
+            },
+            "test_counts": {
+              "Negative": 23,
+              "Positive": 66
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 182,
+            "test_rows": 79,
+            "train_groups": 90,
+            "test_groups": 45,
+            "train_counts": {
+              "Negative": 61,
+              "Positive": 121
+            },
+            "test_counts": {
+              "Negative": 36,
+              "Positive": 43
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 168,
+            "test_rows": 93,
+            "train_groups": 89,
+            "test_groups": 46,
+            "train_counts": {
+              "Negative": 59,
+              "Positive": 109
+            },
+            "test_counts": {
+              "Negative": 38,
+              "Positive": 55
+            },
+            "group_overlap": 0
+          }
+        ]
+      },
+      {
+        "name": "outer_0_inner_2_fitness",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 190,
+            "test_rows": 88,
+            "train_groups": 89,
+            "test_groups": 46,
+            "train_counts": {
+              "Negative": 58,
+              "Positive": 132
+            },
+            "test_counts": {
+              "Negative": 36,
+              "Positive": 52
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 167,
+            "test_rows": 111,
+            "train_groups": 89,
+            "test_groups": 46,
+            "train_counts": {
+              "Negative": 64,
+              "Positive": 103
+            },
+            "test_counts": {
+              "Negative": 30,
+              "Positive": 81
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 199,
+            "test_rows": 79,
+            "train_groups": 92,
+            "test_groups": 43,
+            "train_counts": {
+              "Negative": 66,
+              "Positive": 133
+            },
+            "test_counts": {
+              "Negative": 28,
+              "Positive": 51
+            },
+            "group_overlap": 0
+          }
+        ]
+      },
+      {
+        "name": "outer_1_inner_0_fitness",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 183,
+            "test_rows": 119,
+            "train_groups": 90,
+            "test_groups": 45,
+            "train_counts": {
+              "Negative": 63,
+              "Positive": 120
+            },
+            "test_counts": {
+              "Negative": 55,
+              "Positive": 64
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 222,
+            "test_rows": 80,
+            "train_groups": 90,
+            "test_groups": 45,
+            "train_counts": {
+              "Negative": 90,
+              "Positive": 132
+            },
+            "test_counts": {
+              "Negative": 28,
+              "Positive": 52
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 199,
+            "test_rows": 103,
+            "train_groups": 90,
+            "test_groups": 45,
+            "train_counts": {
+              "Negative": 83,
+              "Positive": 116
+            },
+            "test_counts": {
+              "Negative": 35,
+              "Positive": 68
+            },
+            "group_overlap": 0
+          }
+        ]
+      },
+      {
+        "name": "outer_1_inner_1_fitness",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 176,
+            "test_rows": 112,
+            "train_groups": 90,
+            "test_groups": 44,
+            "train_counts": {
+              "Negative": 78,
+              "Positive": 98
+            },
+            "test_counts": {
+              "Negative": 53,
+              "Positive": 59
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 200,
+            "test_rows": 88,
+            "train_groups": 89,
+            "test_groups": 45,
+            "train_counts": {
+              "Negative": 87,
+              "Positive": 113
+            },
+            "test_counts": {
+              "Negative": 44,
+              "Positive": 44
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 200,
+            "test_rows": 88,
+            "train_groups": 89,
+            "test_groups": 45,
+            "train_counts": {
+              "Negative": 97,
+              "Positive": 103
+            },
+            "test_counts": {
+              "Negative": 34,
+              "Positive": 54
+            },
+            "group_overlap": 0
+          }
+        ]
+      },
+      {
+        "name": "outer_1_inner_2_fitness",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 166,
+            "test_rows": 84,
+            "train_groups": 88,
+            "test_groups": 45,
+            "train_counts": {
+              "Negative": 67,
+              "Positive": 99
+            },
+            "test_counts": {
+              "Negative": 32,
+              "Positive": 52
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 169,
+            "test_rows": 81,
+            "train_groups": 89,
+            "test_groups": 44,
+            "train_counts": {
+              "Negative": 70,
+              "Positive": 99
+            },
+            "test_counts": {
+              "Negative": 29,
+              "Positive": 52
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 165,
+            "test_rows": 85,
+            "train_groups": 89,
+            "test_groups": 44,
+            "train_counts": {
+              "Negative": 61,
+              "Positive": 104
+            },
+            "test_counts": {
+              "Negative": 38,
+              "Positive": 47
+            },
+            "group_overlap": 0
+          }
+        ]
+      },
+      {
+        "name": "outer_2_inner_0_fitness",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 185,
+            "test_rows": 105,
+            "train_groups": 91,
+            "test_groups": 44,
+            "train_counts": {
+              "Negative": 74,
+              "Positive": 111
+            },
+            "test_counts": {
+              "Negative": 37,
+              "Positive": 68
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 196,
+            "test_rows": 94,
+            "train_groups": 89,
+            "test_groups": 46,
+            "train_counts": {
+              "Negative": 70,
+              "Positive": 126
+            },
+            "test_counts": {
+              "Negative": 41,
+              "Positive": 53
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 199,
+            "test_rows": 91,
+            "train_groups": 90,
+            "test_groups": 45,
+            "train_counts": {
+              "Negative": 78,
+              "Positive": 121
+            },
+            "test_counts": {
+              "Negative": 33,
+              "Positive": 58
+            },
+            "group_overlap": 0
+          }
+        ]
+      },
+      {
+        "name": "outer_2_inner_1_fitness",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 201,
+            "test_rows": 78,
+            "train_groups": 89,
+            "test_groups": 44,
+            "train_counts": {
+              "Negative": 87,
+              "Positive": 114
+            },
+            "test_counts": {
+              "Negative": 29,
+              "Positive": 49
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 178,
+            "test_rows": 101,
+            "train_groups": 89,
+            "test_groups": 44,
+            "train_counts": {
+              "Negative": 76,
+              "Positive": 102
+            },
+            "test_counts": {
+              "Negative": 40,
+              "Positive": 61
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 179,
+            "test_rows": 100,
+            "train_groups": 88,
+            "test_groups": 45,
+            "train_counts": {
+              "Negative": 69,
+              "Positive": 110
+            },
+            "test_counts": {
+              "Negative": 47,
+              "Positive": 53
+            },
+            "group_overlap": 0
+          }
+        ]
+      },
+      {
+        "name": "outer_2_inner_2_fitness",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 207,
+            "test_rows": 80,
+            "train_groups": 90,
+            "test_groups": 44,
+            "train_counts": {
+              "Negative": 67,
+              "Positive": 140
+            },
+            "test_counts": {
+              "Negative": 30,
+              "Positive": 50
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 170,
+            "test_rows": 117,
+            "train_groups": 89,
+            "test_groups": 45,
+            "train_counts": {
+              "Negative": 53,
+              "Positive": 117
+            },
+            "test_counts": {
+              "Negative": 44,
+              "Positive": 73
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 197,
+            "test_rows": 90,
+            "train_groups": 89,
+            "test_groups": 45,
+            "train_counts": {
+              "Negative": 74,
+              "Positive": 123
+            },
+            "test_counts": {
+              "Negative": 23,
+              "Positive": 67
+            },
+            "group_overlap": 0
+          }
+        ]
+      },
+      {
+        "name": "outer_3_inner_0_fitness",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 204,
+            "test_rows": 77,
+            "train_groups": 91,
+            "test_groups": 44,
+            "train_counts": {
+              "Negative": 96,
+              "Positive": 108
+            },
+            "test_counts": {
+              "Negative": 19,
+              "Positive": 58
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 184,
+            "test_rows": 97,
+            "train_groups": 88,
+            "test_groups": 47,
+            "train_counts": {
+              "Negative": 73,
+              "Positive": 111
+            },
+            "test_counts": {
+              "Negative": 42,
+              "Positive": 55
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 174,
+            "test_rows": 107,
+            "train_groups": 91,
+            "test_groups": 44,
+            "train_counts": {
+              "Negative": 61,
+              "Positive": 113
+            },
+            "test_counts": {
+              "Negative": 54,
+              "Positive": 53
+            },
+            "group_overlap": 0
+          }
+        ]
+      },
+      {
+        "name": "outer_3_inner_1_fitness",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 195,
+            "test_rows": 76,
+            "train_groups": 90,
+            "test_groups": 43,
+            "train_counts": {
+              "Negative": 87,
+              "Positive": 108
+            },
+            "test_counts": {
+              "Negative": 24,
+              "Positive": 52
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 165,
+            "test_rows": 106,
+            "train_groups": 89,
+            "test_groups": 44,
+            "train_counts": {
+              "Negative": 57,
+              "Positive": 108
+            },
+            "test_counts": {
+              "Negative": 54,
+              "Positive": 52
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 182,
+            "test_rows": 89,
+            "train_groups": 87,
+            "test_groups": 46,
+            "train_counts": {
+              "Negative": 78,
+              "Positive": 104
+            },
+            "test_counts": {
+              "Negative": 33,
+              "Positive": 56
+            },
+            "group_overlap": 0
+          }
+        ]
+      },
+      {
+        "name": "outer_3_inner_2_fitness",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 187,
+            "test_rows": 79,
+            "train_groups": 87,
+            "test_groups": 45,
+            "train_counts": {
+              "Negative": 54,
+              "Positive": 133
+            },
+            "test_counts": {
+              "Negative": 34,
+              "Positive": 45
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 174,
+            "test_rows": 92,
+            "train_groups": 89,
+            "test_groups": 43,
+            "train_counts": {
+              "Negative": 57,
+              "Positive": 117
+            },
+            "test_counts": {
+              "Negative": 31,
+              "Positive": 61
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 171,
+            "test_rows": 95,
+            "train_groups": 88,
+            "test_groups": 44,
+            "train_counts": {
+              "Negative": 65,
+              "Positive": 106
+            },
+            "test_counts": {
+              "Negative": 23,
+              "Positive": 72
+            },
+            "group_overlap": 0
+          }
+        ]
+      },
+      {
+        "name": "outer_4_inner_0_fitness",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 182,
+            "test_rows": 97,
+            "train_groups": 91,
+            "test_groups": 43,
+            "train_counts": {
+              "Negative": 79,
+              "Positive": 103
+            },
+            "test_counts": {
+              "Negative": 30,
+              "Positive": 67
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 183,
+            "test_rows": 96,
+            "train_groups": 88,
+            "test_groups": 46,
+            "train_counts": {
+              "Negative": 63,
+              "Positive": 120
+            },
+            "test_counts": {
+              "Negative": 46,
+              "Positive": 50
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 193,
+            "test_rows": 86,
+            "train_groups": 89,
+            "test_groups": 45,
+            "train_counts": {
+              "Negative": 76,
+              "Positive": 117
+            },
+            "test_counts": {
+              "Negative": 33,
+              "Positive": 53
+            },
+            "group_overlap": 0
+          }
+        ]
+      },
+      {
+        "name": "outer_4_inner_1_fitness",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 198,
+            "test_rows": 87,
+            "train_groups": 89,
+            "test_groups": 44,
+            "train_counts": {
+              "Negative": 79,
+              "Positive": 119
+            },
+            "test_counts": {
+              "Negative": 27,
+              "Positive": 60
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 199,
+            "test_rows": 86,
+            "train_groups": 88,
+            "test_groups": 45,
+            "train_counts": {
+              "Negative": 70,
+              "Positive": 129
+            },
+            "test_counts": {
+              "Negative": 36,
+              "Positive": 50
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 173,
+            "test_rows": 112,
+            "train_groups": 89,
+            "test_groups": 44,
+            "train_counts": {
+              "Negative": 63,
+              "Positive": 110
+            },
+            "test_counts": {
+              "Negative": 43,
+              "Positive": 69
+            },
+            "group_overlap": 0
+          }
+        ]
+      },
+      {
+        "name": "outer_4_inner_2_fitness",
+        "feasible": true,
+        "folds": [
+          {
+            "fold": 0,
+            "train_rows": 205,
+            "test_rows": 79,
+            "train_groups": 89,
+            "test_groups": 44,
+            "train_counts": {
+              "Negative": 95,
+              "Positive": 110
+            },
+            "test_counts": {
+              "Negative": 28,
+              "Positive": 51
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 1,
+            "train_rows": 198,
+            "test_rows": 86,
+            "train_groups": 89,
+            "test_groups": 44,
+            "train_counts": {
+              "Negative": 79,
+              "Positive": 119
+            },
+            "test_counts": {
+              "Negative": 44,
+              "Positive": 42
+            },
+            "group_overlap": 0
+          },
+          {
+            "fold": 2,
+            "train_rows": 165,
+            "test_rows": 119,
+            "train_groups": 88,
+            "test_groups": 45,
+            "train_counts": {
+              "Negative": 72,
+              "Positive": 93
+            },
+            "test_counts": {
+              "Negative": 51,
+              "Positive": 68
+            },
+            "group_overlap": 0
+          }
+        ]
+      }
+    ],
+    "feasible": true
+  },
+  "diabetes_feasible": true,
+  "cleveland": {
+    "source_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\data\\raw\\Heart_Disease\\processed.cleveland.data",
+    "sha256": "a74b7efa387bc9d108d7d0115d831fe9b414b29ae7124f331b622b4efa0427c8",
+    "official_provenance_confirmed": false,
+    "shape": [
+      303,
+      14
+    ],
+    "target_counts": {
+      "0": 164,
+      "1": 55,
+      "2": 36,
+      "3": 35,
+      "4": 13
+    },
+    "binary_counts": {
+      "0": 164,
+      "1": 139
+    },
+    "missing_counts": {
+      "ca": 4,
+      "thal": 2
+    },
+    "missing_overlap": 0,
+    "complete_case_n": 297,
+    "complete_case_binary_counts": {
+      "0": 160,
+      "1": 137
+    }
+  },
+  "cleveland_feasible": true,
+  "cleveland_split_details": {
+    "folds": [
+      {
+        "repeat": 0,
+        "fold": 0,
+        "train_rows": 242,
+        "test_rows": 61,
+        "train_counts": {
+          "0": 131,
+          "1": 111
+        },
+        "test_counts": {
+          "0": 33,
+          "1": 28
+        },
+        "inner": [
+          {
+            "inner_fold": 0,
+            "train_rows": 161,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 1,
+            "train_rows": 161,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 2,
+            "train_rows": 162,
+            "validation_rows": 80,
+            "fitness_feasible": true
+          }
+        ]
+      },
+      {
+        "repeat": 0,
+        "fold": 1,
+        "train_rows": 242,
+        "test_rows": 61,
+        "train_counts": {
+          "0": 131,
+          "1": 111
+        },
+        "test_counts": {
+          "0": 33,
+          "1": 28
+        },
+        "inner": [
+          {
+            "inner_fold": 0,
+            "train_rows": 161,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 1,
+            "train_rows": 161,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 2,
+            "train_rows": 162,
+            "validation_rows": 80,
+            "fitness_feasible": true
+          }
+        ]
+      },
+      {
+        "repeat": 0,
+        "fold": 2,
+        "train_rows": 242,
+        "test_rows": 61,
+        "train_counts": {
+          "0": 131,
+          "1": 111
+        },
+        "test_counts": {
+          "0": 33,
+          "1": 28
+        },
+        "inner": [
+          {
+            "inner_fold": 0,
+            "train_rows": 161,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 1,
+            "train_rows": 161,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 2,
+            "train_rows": 162,
+            "validation_rows": 80,
+            "fitness_feasible": true
+          }
+        ]
+      },
+      {
+        "repeat": 0,
+        "fold": 3,
+        "train_rows": 243,
+        "test_rows": 60,
+        "train_counts": {
+          "0": 131,
+          "1": 112
+        },
+        "test_counts": {
+          "0": 33,
+          "1": 27
+        },
+        "inner": [
+          {
+            "inner_fold": 0,
+            "train_rows": 162,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 1,
+            "train_rows": 162,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 2,
+            "train_rows": 162,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          }
+        ]
+      },
+      {
+        "repeat": 0,
+        "fold": 4,
+        "train_rows": 243,
+        "test_rows": 60,
+        "train_counts": {
+          "0": 132,
+          "1": 111
+        },
+        "test_counts": {
+          "0": 32,
+          "1": 28
+        },
+        "inner": [
+          {
+            "inner_fold": 0,
+            "train_rows": 162,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 1,
+            "train_rows": 162,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 2,
+            "train_rows": 162,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          }
+        ]
+      },
+      {
+        "repeat": 1,
+        "fold": 0,
+        "train_rows": 242,
+        "test_rows": 61,
+        "train_counts": {
+          "0": 131,
+          "1": 111
+        },
+        "test_counts": {
+          "0": 33,
+          "1": 28
+        },
+        "inner": [
+          {
+            "inner_fold": 0,
+            "train_rows": 161,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 1,
+            "train_rows": 161,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 2,
+            "train_rows": 162,
+            "validation_rows": 80,
+            "fitness_feasible": true
+          }
+        ]
+      },
+      {
+        "repeat": 1,
+        "fold": 1,
+        "train_rows": 242,
+        "test_rows": 61,
+        "train_counts": {
+          "0": 131,
+          "1": 111
+        },
+        "test_counts": {
+          "0": 33,
+          "1": 28
+        },
+        "inner": [
+          {
+            "inner_fold": 0,
+            "train_rows": 161,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 1,
+            "train_rows": 161,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 2,
+            "train_rows": 162,
+            "validation_rows": 80,
+            "fitness_feasible": true
+          }
+        ]
+      },
+      {
+        "repeat": 1,
+        "fold": 2,
+        "train_rows": 242,
+        "test_rows": 61,
+        "train_counts": {
+          "0": 131,
+          "1": 111
+        },
+        "test_counts": {
+          "0": 33,
+          "1": 28
+        },
+        "inner": [
+          {
+            "inner_fold": 0,
+            "train_rows": 161,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 1,
+            "train_rows": 161,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 2,
+            "train_rows": 162,
+            "validation_rows": 80,
+            "fitness_feasible": true
+          }
+        ]
+      },
+      {
+        "repeat": 1,
+        "fold": 3,
+        "train_rows": 243,
+        "test_rows": 60,
+        "train_counts": {
+          "0": 131,
+          "1": 112
+        },
+        "test_counts": {
+          "0": 33,
+          "1": 27
+        },
+        "inner": [
+          {
+            "inner_fold": 0,
+            "train_rows": 162,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 1,
+            "train_rows": 162,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 2,
+            "train_rows": 162,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          }
+        ]
+      },
+      {
+        "repeat": 1,
+        "fold": 4,
+        "train_rows": 243,
+        "test_rows": 60,
+        "train_counts": {
+          "0": 132,
+          "1": 111
+        },
+        "test_counts": {
+          "0": 32,
+          "1": 28
+        },
+        "inner": [
+          {
+            "inner_fold": 0,
+            "train_rows": 162,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 1,
+            "train_rows": 162,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          },
+          {
+            "inner_fold": 2,
+            "train_rows": 162,
+            "validation_rows": 81,
+            "fitness_feasible": true
+          }
+        ]
+      }
+    ]
+  }
+}

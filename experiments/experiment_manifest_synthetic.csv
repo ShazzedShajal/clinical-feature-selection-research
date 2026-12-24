@@ -1,0 +1,16 @@
+experiment,dataset,repeat,fold,status,seconds,config_hash,result_file,finished_at
+primary,synthetic_ckdlike,0,0,ok,73.1,d67027a61c94,experiments/results_raw_synthetic/primary/synthetic_ckdlike/r0_f0.json,2026-12-21T13:51:21
+primary,synthetic_ckdlike,0,1,ok,73.1,d67027a61c94,experiments/results_raw_synthetic/primary/synthetic_ckdlike/r0_f1.json,2026-12-21T13:51:21
+primary,synthetic_ckdlike,0,2,ok,74.3,d67027a61c94,experiments/results_raw_synthetic/primary/synthetic_ckdlike/r0_f2.json,2026-12-21T13:52:36
+primary,synthetic_ckdlike,0,3,ok,74.2,d67027a61c94,experiments/results_raw_synthetic/primary/synthetic_ckdlike/r0_f3.json,2026-12-21T13:52:36
+primary,synthetic_ckdlike,0,4,ok,75.5,d67027a61c94,experiments/results_raw_synthetic/primary/synthetic_ckdlike/r0_f4.json,2026-12-21T13:53:52
+primary,synthetic_ckdlike,1,0,ok,76.6,d67027a61c94,experiments/results_raw_synthetic/primary/synthetic_ckdlike/r1_f0.json,2026-12-21T13:53:52
+primary,synthetic_ckdlike,1,1,ok,77.2,d67027a61c94,experiments/results_raw_synthetic/primary/synthetic_ckdlike/r1_f1.json,2026-12-21T13:55:09
+primary,synthetic_ckdlike,1,2,ok,76.4,d67027a61c94,experiments/results_raw_synthetic/primary/synthetic_ckdlike/r1_f2.json,2026-12-21T13:55:09
+primary,synthetic_ckdlike,1,3,ok,72.5,d67027a61c94,experiments/results_raw_synthetic/primary/synthetic_ckdlike/r1_f3.json,2026-12-21T13:56:23
+primary,synthetic_ckdlike,1,4,ok,73.1,d67027a61c94,experiments/results_raw_synthetic/primary/synthetic_ckdlike/r1_f4.json,2026-12-21T13:56:23
+sens_alpha,synthetic_ckdlike,0,0,ok,75.7,bf6e8264dde7,experiments/results_raw_synthetic/sens_alpha/synthetic_ckdlike/r0_f0.json,2026-12-21T13:57:46
+sens_alpha,synthetic_ckdlike,0,1,ok,75.1,bf6e8264dde7,experiments/results_raw_synthetic/sens_alpha/synthetic_ckdlike/r0_f1.json,2026-12-21T13:57:46
+sens_alpha,synthetic_ckdlike,0,2,ok,74.7,bf6e8264dde7,experiments/results_raw_synthetic/sens_alpha/synthetic_ckdlike/r0_f2.json,2026-12-21T13:59:00
+sens_alpha,synthetic_ckdlike,0,3,ok,74.1,bf6e8264dde7,experiments/results_raw_synthetic/sens_alpha/synthetic_ckdlike/r0_f3.json,2026-12-21T13:59:00
+sens_alpha,synthetic_ckdlike,0,4,ok,74.8,bf6e8264dde7,experiments/results_raw_synthetic/sens_alpha/synthetic_ckdlike/r0_f4.json,2026-12-21T14:00:15

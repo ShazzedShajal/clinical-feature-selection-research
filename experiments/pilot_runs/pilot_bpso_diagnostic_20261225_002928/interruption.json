@@ -1,0 +1,6 @@
+{
+  "status": "FAILED",
+  "error": "KeyError: 'ALL'",
+  "last_completed_stage": "Outer test protected evaluation",
+  "timestamp": "2026-12-25T00:32:00"
+}

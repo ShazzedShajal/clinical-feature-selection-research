@@ -1,0 +1,23 @@
+{
+  "run_id": "pilot_diagnostic_20261225_001651",
+  "dataset": "Early Stage Diabetes",
+  "method": "ALL",
+  "outer_fold": "1/1",
+  "status": "COMPLETE",
+  "last_completed_stage": "Result serialization",
+  "completed_stages": [
+    "Data loading",
+    "Outer split generation",
+    "Inner CV partitioning",
+    "Inner fold preprocessing and fitness CV",
+    "Inner validation",
+    "Training-side feature selection",
+    "Final model fitting",
+    "Outer test protected evaluation",
+    "Result serialization",
+    "Integrated outer-fold execution"
+  ],
+  "memory_rss_mb": 256.59765625,
+  "updated_at": "2026-12-25T00:17:24",
+  "current_stage": "Result serialization"
+}

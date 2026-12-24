@@ -1,0 +1,6 @@
+{
+  "platform": "Windows",
+  "capture": "pilot process stopped before runner emitted environment metadata",
+  "python": "C:\\Users\\Shajal\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+  "sampled_process_working_set_bytes": 168452096
+}

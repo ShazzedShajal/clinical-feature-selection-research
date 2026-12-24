@@ -1,0 +1,55 @@
+protocol_version: "1.1-proposed"
+status: "implementation locked"
+global_seed: 2026
+datasets: [early_diabetes_uci_529, cleveland_uci_45]
+positive_class: "disease present = 1"
+
+validation:
+  outer_splits: 5
+  outer_repeats: 2
+  outer_seed: 2026
+  inner_splits: 3
+  fitness_splits: 3
+
+metrics:
+  primary: mcc
+  secondary: [f1, sensitivity, specificity, precision, roc_auc, average_precision]
+  threshold: 0.5
+
+feature_selection:
+  method: mutual_information
+  eligibility: top_ceil_half
+  optimizers: [bpso, bgwo, bga]
+  pop: 20
+  candidate_requests: 300
+  optimizer_runs: 3
+  alpha_primary: 0.95
+  fitness_n_estimators: 300
+  objective_denominator: p
+
+experiments:
+  primary:
+    alphas: [0.95]
+    optimizer_runs: 3
+    repeats: [0, 1]
+  sens_alpha:
+    alphas: [0.90, 0.98]
+    optimizer_runs: 3
+    repeats: [0]
+
+models:
+  final: [random_forest]
+  per_run_eval_model: random_forest
+  shap: [random_forest]
+  fitness_rf_trees: 300
+  inner_validation_rf_trees: 300
+  final_rf_trees: 300
+
+analysis:
+  unit: outer test fold
+  paired_test: corrected_resampled_t
+  multiplicity: Holm
+  family:
+    - [MI+BPSO, ALL]
+    - [MI+BGWO, ALL]
+    - [MI+BGA, ALL]

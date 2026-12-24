@@ -1,0 +1,25 @@
+{
+  "run_id": "pilot_bpso_diagnostic_20261225_002834",
+  "dataset": "Early Stage Diabetes",
+  "method": "BPSO",
+  "outer_fold": "1/1",
+  "status": "RUNNING",
+  "last_completed_stage": "Fitness fold 3/3 RF fit",
+  "completed_stages": [
+    "Data loading",
+    "Outer split generation",
+    "BPSO initialization",
+    "Inner CV partitioning",
+    "Fitness fold 1/3 RF fit",
+    "Fitness fold 1/3 aggregation",
+    "Fitness fold 2/3 RF fit",
+    "Fitness fold 2/3 aggregation",
+    "Fitness fold 3/3 RF fit",
+    "Fitness fold 3/3 aggregation",
+    "Candidate unique evaluation request 1",
+    "Candidate unique evaluation request 2"
+  ],
+  "memory_rss_mb": 156.63671875,
+  "updated_at": "2026-12-25T00:28:40",
+  "current_stage": "Fitness fold 3/3 RF fit"
+}

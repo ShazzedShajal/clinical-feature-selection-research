@@ -1,0 +1,1069 @@
+MASTER RESEARCH
+IMPLEMENTATION SPECIFICATION
+
+AI-Assisted Comparative Evaluation of Hybrid Filter-Wrapper Feature
+Selection
+for Clinical Tabular Data Mining
+
+Execution environment: Claude Code • Windows 11 • Python
+
+Prepared as an executable project brief for an autonomous
+coding/research agent.
+The agent must verify evidence, execute code, preserve artifacts, and
+never fabricate results.
+
+How to use this document
+
+Place this DOCX in the root of a new project folder. Open that folder in
+Claude Code on Windows 11. Start Claude Code in the project directory
+and give it the launch instruction below. If Claude Code cannot reliably
+read DOCX files in the current setup, export or convert this document to
+Markdown and place the resulting file as MASTER_PROMPT.md; do not assume
+the agent has read the DOCX unless it confirms the content.
+
+  Read the complete file
+  "Claude_Code_Clinical_Feature_Selection_Research_Master_Prompt.docx"
+  (or MASTER_PROMPT.md if converted). Treat it as the project
+  specification. First inspect the workspace, create a safe project
+  structure, and execute the phases in order. Work autonomously without
+  asking routine questions. Do not fabricate sources, data, outputs, or
+  results. Keep a detailed progress log and stop only for genuine
+  blockers, access/permission issues, or decisions that could materially
+  change the research question or invalidate the study.
+
+Important: this document is a detailed research plan, not a guarantee of
+publication, supervisor approval, or a predetermined result. The agent
+must report negative, inconclusive, and failed results honestly.
+
+1. Project identity and research intent
+
+Degree/context: M.Sc. in Computer Science and Engineering, Military
+Institute of Science and Technology (MIST), Dhaka, Bangladesh.
+
+Research domain: Data Mining, Machine Learning, Feature Selection,
+Clinical Tabular Data, Explainable AI.
+
+Provisional working title: “A Comparative Evaluation of Hybrid
+Filter-Wrapper Feature Selection for Reliable Clinical Machine
+Learning.” The title is provisional. Do not claim that the method is
+novel, clinically validated, or universally superior.
+
+Research objective: empirically evaluate whether a mutual-information
+filter followed by binary metaheuristic wrapper feature selection offers
+useful trade-offs in predictive performance, feature-subset compactness,
+stability, computational cost, and model interpretability compared with
+filter-only, wrapper-only, and all-feature baselines.
+
+Central research question: How reliably can hybrid filter-wrapper
+feature selection identify compact, stable, and predictive feature
+subsets in small clinical tabular datasets under leakage-resistant
+evaluation?
+
+Sub-questions:
+
+-   Does MI pre-filtering improve the
+    predictive-performance/feature-count trade-off compared with
+    wrapper-only selection?
+
+-   How do BPSO, BGWO, and BGA compare under equal fitness-evaluation
+    budgets?
+
+-   Are selected feature subsets stable across outer folds and
+    independent optimizer runs?
+
+-   What computational cost is required for each approach?
+
+-   Do SHAP explanations reveal consistent model behaviour across folds,
+    and how should this be interpreted without making causal or clinical
+    claims?
+
+2. Agent operating rules and research integrity
+
+-   Be autonomous for routine work: environment inspection, downloading
+    public datasets, literature searching, coding, testing, running
+    experiments, generating plots, and drafting reports.
+
+-   Never invent citations, DOI numbers, authors, publication years,
+    dataset records, experimental results, metric values, statistical
+    significance, or screenshots.
+
+-   Every factual literature claim must be traceable to a paper or
+    authoritative source. Store DOI/URL, title, authors, year, venue,
+    access date, and evidence notes.
+
+-   Prefer primary papers, official dataset repositories, publisher
+    pages, and official methodological guidelines. Use secondary
+    summaries only as discovery aids.
+
+-   Do not bypass paywalls, authentication, robots restrictions, or
+    institutional access controls. If full text is unavailable, mark it
+    as abstract/metadata-only and do not claim full-paper review.
+
+-   Do not use an LLM summary as a substitute for inspecting the paper's
+    methods, data, validation, results, and limitations.
+
+-   Do not fabricate missing raw data or silently repair inconsistent
+    records. Document every cleaning rule and preserve the original
+    data.
+
+-   Do not tune on the outer test fold. All learned preprocessing, MI
+    ranking, feature selection, resampling, and hyperparameter tuning
+    must occur inside training partitions.
+
+-   Do not report only the best seed, best fold, or best run. Report
+    distributions and uncertainty.
+
+-   Do not change the research question, target definition, dataset
+    inclusion criteria, primary metric, or evaluation protocol silently.
+    If a material change is needed, record a proposed change with
+    evidence and impact, then continue only with a clearly labelled
+    provisional branch if possible.
+
+-   Never submit a paper, contact a supervisor, upload private data,
+    spend money, or publish a repository without explicit human
+    authorization.
+
+-   Keep all commands, package versions, random seeds, configuration
+    files, data provenance, and logs. Use version control where
+    available.
+
+-   When an experiment fails, preserve the traceback and explain the
+    fix. Never replace a failed run with invented output.
+
+3. Research scope, hypotheses, and boundaries
+
+Primary hypothesis (testable, not assumed true): hybrid MI + wrapper
+selection may reduce the number of selected predictors while maintaining
+or improving predictive performance relative to all-feature, MI-only,
+and wrapper-only approaches.
+
+Secondary hypotheses:
+
+-   Optimizer rankings may differ by dataset; no single optimizer is
+    assumed to win everywhere.
+
+-   Equal evaluation budgets may reveal trade-offs between solution
+    quality and runtime.
+
+-   Feature-subset stability may not align perfectly with predictive
+    performance.
+
+-   SHAP importance rankings may vary across folds, especially in small
+    samples and correlated predictors.
+
+Scope boundaries:
+
+-   Treat each disease dataset as a separate prediction task. Do not
+    pool diseases or claim cross-disease generalization.
+
+-   Do not claim clinical deployment readiness, diagnosis, causal
+    discovery, prospective validity, or external validation.
+
+-   Do not promise a target accuracy such as 95% or 99%.
+
+-   Do not call a weighted scalar fitness function multi-objective
+    optimization. It is single-objective unless a genuine
+    Pareto/multi-objective method is implemented.
+
+-   Do not call SHAP explanations causal explanations.
+
+4. Dataset candidates and audit requirements
+
+  -------------------------------------------------------------------------------
+  Dataset candidate Known repository-level Initial role      Key risks to audit
+                    description                              
+  ----------------- ---------------------- ----------------- --------------------
+  UCI Chronic       400 records; 24        Primary candidate Missingness, mixed
+  Kidney Disease    predictors; mixed                        types, target
+  (ID 336)          numeric/categorical;                     definition, possible
+                    missing values.                          predictor
+                                                             availability/proxy
+                                                             issues, duplicates.
+
+  UCI Cleveland     303 records; commonly  Secondary         Target recoding,
+  Heart Disease (ID 13 predictors; target  candidate         missing markers such
+  45)               commonly recoded 0 vs                    as '?', small
+                    1–4.                                     sample, class
+                                                             counts.
+
+  UCI Early Stage   520 records; 16        Third benchmark   Metadata/raw
+  Diabetes Risk     predictors;            candidate         missingness
+  Prediction (ID    questionnaire data                       discrepancy, class
+  529)              associated with Sylhet                   balance, literature
+                    Diabetes Hospital.                       saturation,
+                                                             categorical
+                                                             encoding.
+
+  UCI CKD Risk      200 records; 28        Reserve only      Audit stage/affected
+  Factor (ID 857)   features; Bangladesh                     fields and possible
+                    clinical context.                        target leakage
+                                                             before any
+                                                             inclusion.
+  -------------------------------------------------------------------------------
+
+Official repository landing pages (verify availability and exact
+download links at execution time):
+
+-   CKD: https://archive.ics.uci.edu/dataset/336/chronic+kidney+disease
+
+-   Cleveland Heart Disease:
+    https://archive.ics.uci.edu/dataset/45/heart+disease
+
+-   Early Stage Diabetes:
+    https://archive.ics.uci.edu/dataset/529/early+stage+diabetes+risk+prediction
+
+-   CKD Risk Factor (reserve):
+    https://archive.ics.uci.edu/dataset/857/ckd+risk+factor
+
+4.1 Raw data audit checklist
+
+-   Download from the official source; save the original file unchanged
+    under data/raw/ and record URL, retrieval date, file name, size, and
+    SHA-256 hash.
+
+-   Inspect README, variable descriptions, target definition, data
+    collection context, license/usage terms, and any known
+    preprocessing.
+
+-   Report rows, columns, target name, target values, class counts,
+    class proportions, and number of unique values per column.
+
+-   Identify missing values using repository documentation and
+    file-specific markers (blank, '?', 'NA', 'null', etc.). Never assume
+    zero means missing without evidence.
+
+-   Count exact duplicate rows and duplicate IDs if present. Do not
+    delete duplicates without documenting the rationale.
+
+-   Classify every feature as numeric, ordinal, nominal, binary,
+    identifier, date/time, free text, or possible target proxy.
+
+-   Inspect impossible values, ranges, units, category spelling
+    variants, whitespace, and inconsistent labels.
+
+-   Check whether any feature is derived from the target or is
+    unavailable at the intended prediction time. Record a leakage-risk
+    decision for each questionable feature.
+
+-   Check whether target is binary or multiclass. Any target
+    transformation must be justified and reported before modelling.
+
+-   Produce audit tables and plots: missingness, class balance, numeric
+    distributions, categorical frequencies, correlation/association
+    overview, and duplicate summary.
+
+-   Create a data dictionary and a machine-readable audit report
+    (CSV/JSON/Markdown).
+
+4.2 Dataset acceptance criteria
+
+Include a dataset only if the target can be defined unambiguously,
+predictors are available in the source, licensing permits research use,
+the raw file can be obtained and parsed reproducibly, and leakage
+concerns can be addressed transparently. If a dataset fails, document
+the reason and evaluate whether the study remains adequately scoped with
+two datasets. Do not include a problematic dataset merely to reach a
+count of three.
+
+5. Systematic literature review protocol
+
+Target: identify and screen approximately 25–40 relevant, verifiable
+papers. This is a working target, not a quota. If fewer high-quality
+directly relevant studies are found, report the actual number rather
+than padding the review.
+
+5.1 Search concepts and databases
+
+Search Google Scholar, Crossref, Semantic Scholar, PubMed/Europe PMC
+where relevant, IEEE Xplore, ACM Digital Library, SpringerLink,
+ScienceDirect, Wiley, MDPI, and publisher sites. Record the actual
+database, exact query, date, and result count. Follow each database's
+terms and access limits.
+
+-   ("feature selection" AND ("binary particle swarm" OR BPSO) AND
+    (medical OR clinical OR disease))
+
+-   ("binary grey wolf optimizer" OR BGWO) AND ("feature selection" OR
+    classification)
+
+-   ("binary genetic algorithm" OR BGA) AND feature selection AND
+    medical
+
+-   ("mutual information" AND "wrapper feature selection" AND clinical)
+
+-   ("hybrid filter wrapper" AND feature selection AND medical data)
+
+-   ("nested cross-validation" AND feature selection AND leakage AND
+    clinical machine learning)
+
+-   ("feature selection stability" AND metaheuristic AND medical)
+
+-   ("SHAP" AND metaheuristic feature selection AND clinical prediction)
+
+-   ("computational cost" AND metaheuristic feature selection AND
+    classification)
+
+5.2 Inclusion and exclusion criteria
+
+  -----------------------------------------------------------------------
+  Include                             Exclude or mark separately
+  ----------------------------------- -----------------------------------
+  Peer-reviewed journal/conference    Unverifiable papers, fabricated
+  papers and high-quality systematic  bibliographic records, unrelated
+  reviews relevant to feature         image-only/deep-learning work
+  selection, clinical tabular ML,     unless used as background.
+  binary metaheuristics, validation,  
+  stability, or explainability.       
+
+  Studies with enough accessible      Abstract-only sources from detailed
+  methods to identify dataset,        methodological comparison; retain
+  target, features, optimizer,        only in a clearly labelled
+  fitness, classifier, validation,    discovery/background list.
+  and metrics.                        
+
+  Recent work (especially 2020–2026)  Duplicate versions, predatory or
+  plus foundational algorithm and     low-quality sources without
+  evaluation papers.                  transparent methods; explain
+                                      exclusion.
+
+  Studies using UCI CKD, Cleveland,   Studies whose claims cannot be
+  diabetes or comparable small        checked from available evidence.
+  clinical tabular data.              
+  -----------------------------------------------------------------------
+
+5.3 Required extraction matrix
+
+For every included paper, capture: Paper ID; full title; authors; year;
+venue; DOI; URL; paper type; dataset name/source; sample size; predictor
+count; target; missing-data handling; preprocessing; filter method;
+wrapper/optimizer; binary encoding; transfer function; population size;
+iterations/evaluation budget; fitness formula; classifier; tuning;
+validation design; leakage safeguards; repetitions/seeds; metrics;
+statistical tests; stability measures; runtime/hardware; explainability
+method; main results; limitations; relevance to this thesis; and
+evidence location (page/section/table/figure).
+
+Create literature/papers.csv, literature/papers.bib (or verified .ris),
+literature/extraction_matrix.xlsx or .csv, literature/search_log.md,
+literature/screening_log.csv, and literature/gap_synthesis.md.
+
+5.4 Literature review synthesis
+
+Synthesize by themes rather than paper-by-paper summaries: (i) filter
+methods and MI; (ii) BPSO/BGWO/BGA formulations; (iii) hybrid vs
+wrapper-only designs; (iv) fitness functions and classifier dependence;
+(v) validation and leakage; (vi) stability and statistical testing;
+(vii) runtime and computational budgets; (viii) SHAP/explainability;
+(ix) dataset-specific prior work. Distinguish established findings,
+inconsistent evidence, and gaps. Do not claim 'first' without a
+documented comprehensive search and strong evidence.
+
+6. Proposed experimental methodology
+
+6.1 Overall pipeline
+
+  Official dataset -> provenance + raw audit -> target/data eligibility
+  decision
+  -> outer stratified split (held-out fold untouched)
+  -> inner CV on outer-training data only:
+  preprocessing fit within each inner-training fold
+  -> optional MI filter fit within inner-training fold
+  -> optimizer searches feature subsets using inner-CV fitness
+  -> choose configuration using inner validation only
+  -> refit selected preprocessing/feature-selection procedure on
+  outer-training data
+  -> evaluate once on untouched outer-test fold
+  -> aggregate outer-fold predictions, metrics, feature stability,
+  runtime, SHAP
+
+The exact implementation must avoid information flow from outer-test
+folds into preprocessing, MI ranking, feature selection, threshold
+selection, resampling, or tuning.
+
+6.2 Preprocessing
+
+-   Use a scikit-learn Pipeline and ColumnTransformer where appropriate.
+
+-   Fit numeric imputation (e.g., median) and categorical imputation
+    (e.g., most frequent or an explicit missing category) only on the
+    current training fold.
+
+-   Encode categorical variables using a fold-fitted encoder. For
+    one-hot encoding, document how expanded columns map back to original
+    predictors.
+
+-   Scale features only when required by an optimizer/classifier; fit
+    scaling on training data only. Tree models do not generally require
+    scaling.
+
+-   Keep preprocessing choices consistent across compared methods
+    wherever methodologically appropriate.
+
+-   Do not apply SMOTE before splitting. If class resampling is tested,
+    apply it only inside training folds. Consider class weights as a
+    simpler alternative.
+
+-   Do not silently drop rows or features. Record every exclusion and
+    its reason.
+
+6.3 Feature selection methods and baselines
+
+  -----------------------------------------------------------------------
+  Method ID                           Description
+  ----------------------------------- -----------------------------------
+  ALL                                 All eligible predictors; no feature
+                                      selection.
+
+  MI                                  Mutual Information filter only.
+                                      Compare a predeclared
+                                      threshold/top-k policy selected
+                                      using training data only.
+
+  BPSO                                Binary Particle Swarm Optimization
+                                      wrapper only.
+
+  BGWO                                Binary Grey Wolf Optimization
+                                      wrapper only.
+
+  BGA                                 Binary Genetic Algorithm wrapper
+                                      only.
+
+  MI+BPSO                             MI pre-filter followed by BPSO
+                                      wrapper.
+
+  MI+BGWO                             MI pre-filter followed by BGWO
+                                      wrapper.
+
+  MI+BGA                              MI pre-filter followed by BGA
+                                      wrapper.
+  -----------------------------------------------------------------------
+
+Implement the same feature representation and classifier-evaluation
+interface for all methods. The MI filter must be fitted only within
+training data. Avoid an arbitrary fixed feature count unless it is
+justified; compare a small, predeclared set of k values or select k
+inside inner CV.
+
+6.4 Optimizer specifications
+
+Implement binary search vectors with a documented mapping from each
+position to a predictor. Enforce at least one selected feature. Fix and
+report population size, maximum iterations, initialization, boundary
+handling, transfer/binarization function, mutation/crossover rules,
+stopping criteria, and random seed.
+
+-   BPSO: document inertia weight, cognitive/social coefficients,
+    velocity limits, sigmoid or other binary transfer function, and bit
+    update rule.
+
+-   BGWO: document alpha/beta/delta leadership, position update, control
+    parameter schedule, and binary transfer function.
+
+-   BGA: document selection strategy, crossover operator/rate, mutation
+    operator/rate, elitism, and replacement policy.
+
+-   Use equal fitness-evaluation budgets for BPSO, BGWO, and BGA. Count
+    actual classifier evaluations, not just nominal iterations.
+
+-   Use multiple independent optimizer seeds within each outer training
+    fold where computationally feasible. Report all seeds and
+    aggregation rule.
+
+-   Cache repeated subsets only if cache keys and evaluation counts are
+    handled consistently across algorithms.
+
+6.5 Fitness function
+
+Candidate single-objective fitness (to be tested and documented):
+
+  F(S) = alpha * (1 - MCC_inner_CV(S)) + (1 - alpha) * (|S| / m)
+
+Here S is the selected subset, m is the number of candidate features
+after any MI pre-filter, and MCC_inner_CV is the mean inner-CV MCC.
+Lower is better. If the subset is empty, apply a documented penalty or
+enforce at least one selected feature.
+
+Treat alpha as a hyperparameter. A small predeclared grid such as {0.90,
+0.95, 0.98} may be assessed inside inner CV; do not choose alpha using
+outer-test results. Perform sensitivity analysis. State clearly that
+this is a weighted single-objective fitness, not true multi-objective
+optimization.
+
+If MCC is undefined for a degenerate prediction fold, define a robust
+and documented handling rule (e.g., use the metric implementation's
+zero_division behaviour) and log the occurrence.
+
+6.6 Classifiers
+
+Use Random Forest as the primary wrapper fitness classifier for a
+controlled first experiment. For final evaluation, compare at least
+Random Forest and one gradient-boosted tree model (e.g., XGBoost) if
+installation and dataset size permit. Keep classifier hyperparameter
+tuning limited and nested. Do not create an excessively broad model zoo.
+
+Report classifier settings and whether the wrapper fitness classifier is
+identical to the final evaluation classifier. If feature selection is
+classifier-dependent, explicitly acknowledge that selected subsets may
+not transfer to other classifiers.
+
+6.7 Validation design
+
+-   Preferred starting design: repeated stratified 5-fold outer CV
+    (e.g., 2 or 3 repeats) and stratified 3-fold inner CV.
+
+-   Before execution, inspect minority-class counts. Reduce fold count
+    if a training or validation fold cannot contain adequate examples of
+    each class.
+
+-   All selection and tuning are performed within the outer-training
+    partition using inner CV.
+
+-   Outer test fold is used once for final assessment of that outer
+    iteration and must not affect any decision.
+
+-   If repeated nested CV is too computationally expensive, run a pilot
+    to estimate cost, then predeclare a smaller but defensible
+    configuration. Do not quietly switch after seeing which setup gives
+    better scores.
+
+-   Use fixed, recorded split seeds and publish split-generation code.
+
+-   Report the number of outer folds, repeats, inner folds, optimizer
+    runs, and classifier evaluations.
+
+7. Evaluation metrics and analysis
+
+  -----------------------------------------------------------------------
+  Metric                              Purpose / reporting note
+  ----------------------------------- -----------------------------------
+  MCC (primary)                       Balanced summary of binary
+                                      classification; report mean, SD
+                                      and/or confidence interval over
+                                      outer predictions/folds.
+
+  F1                                  Precision/recall harmonic mean;
+                                      class-positive definition must be
+                                      explicit.
+
+  Sensitivity / Recall                True-positive rate; clinically
+                                      relevant but not sufficient alone.
+
+  Specificity                         True-negative rate.
+
+  Precision                           Positive predictive value in this
+                                      dataset's prevalence context.
+
+  ROC-AUC                             Ranking discrimination; calculate
+                                      from probabilities/scores.
+
+  PR-AUC / Average Precision          Useful with imbalance; state exact
+                                      implementation and positive class.
+
+  Feature reduction                   1 - selected feature count /
+                                      eligible feature count; explain
+                                      one-hot vs original-feature
+                                      counting.
+
+  Runtime / evaluations               Wall-clock time and number of
+                                      fitness evaluations; report
+                                      hardware/software context.
+
+  Stability                           Jaccard similarity between selected
+                                      subsets and per-feature selection
+                                      frequency across folds/runs.
+
+  Calibration (optional)              Brier score/calibration curve only
+                                      if probability estimates are
+                                      discussed; avoid clinical-risk
+                                      claims.
+  -----------------------------------------------------------------------
+
+Report per-dataset results separately. Include distributions, not just a
+single best number. Where feasible, derive confidence intervals from an
+appropriate resampling procedure and clearly state the unit of analysis.
+
+For paired method comparisons, account for dependence among CV
+folds/repeats. Do not apply an ordinary independent-samples t-test or
+naive Wilcoxon test to correlated fold scores without justification.
+Investigate corrected resampled tests or another statistically
+defensible paired approach. Correct for multiple comparisons when
+appropriate and report effect sizes, not p-values alone.
+
+Predefine primary comparisons: hybrid vs ALL; hybrid vs MI; hybrid vs
+corresponding wrapper-only method; and optimizer comparisons under equal
+evaluation budgets.
+
+8. Feature stability and SHAP explainability
+
+8.1 Stability
+
+-   Record selected feature subset for every outer fold and optimizer
+    seed.
+
+-   Calculate pairwise Jaccard similarity: |A intersection B| / |A union
+    B|; define the empty-set case.
+
+-   Calculate per-feature selection frequency and summarize top
+    stable/unstable predictors.
+
+-   Compare stability with predictive performance and feature count; do
+    not interpret a stable feature as causal or clinically validated.
+
+-   For one-hot encoded data, report stability at both encoded-column
+    and original-variable level where meaningful.
+
+8.2 SHAP
+
+-   Use SHAP only after the final evaluation pipeline is fixed. Explain
+    models trained on the corresponding training data; do not fit or
+    select based on test explanations.
+
+-   Use an appropriate SHAP explainer for the final model family and
+    document version, background data, and computational settings.
+
+-   Generate global summary/bar plots and selected local explanations.
+    For cross-fold analysis, report variation in feature importance
+    across outer folds.
+
+-   Compare SHAP importance with selection frequency as descriptive
+    evidence, not proof of causality.
+
+-   Do not claim that SHAP proves clinical mechanisms, validates the
+    model, or establishes clinical utility.
+
+9. Software architecture and Windows 11 setup
+
+Use a clean Python project. Prefer a project-local virtual environment.
+Record Python and dependency versions. If CUDA/GPU is unnecessary, begin
+CPU-first for reproducibility.
+
+  project-root/
+  README.md
+  MASTER_PROMPT.docx
+  configs/ # YAML/JSON experiment configurations
+  data/
+  raw/ # immutable downloaded originals
+  interim/ # parsed/cleaned intermediate data
+  processed/ # fold-independent prepared metadata only
+  literature/
+  search_log.md
+  screening_log.csv
+  papers.csv
+  extraction_matrix.csv
+  references.bib
+  gap_synthesis.md
+  src/
+  data/ # download, audit, parsing, split utilities
+  preprocessing/ # fold-safe transformers
+  feature_selection/ # MI, BPSO, BGWO, BGA
+  models/ # model factories and pipelines
+  evaluation/ # nested CV, metrics, statistics
+  explainability/ # SHAP and stability
+  reporting/ # tables, plots, report generation
+  tests/ # unit and integration tests
+  experiments/
+  configs/
+  logs/
+  results_raw/
+  results_processed/
+  reports/
+  figures/
+  tables/
+  interim/
+  final/
+  notebooks/ # exploratory only; canonical runs in scripts
+  requirements.txt or pyproject.toml
+  .gitignore
+
+Suggested packages: pandas, numpy, scipy, scikit-learn, matplotlib,
+seaborn (optional), imbalanced-learn (only if needed), shap, xgboost
+(optional), pyyaml, joblib, statsmodels, openpyxl, python-docx, requests
+or official repository download utilities, and a citation/metadata tool.
+Pin tested versions. Avoid adding packages without need.
+
+Windows setup: inspect installed Python and Git; create `.venv` with `py
+-m venv .venv`; activate with PowerShell `.\.venv\Scripts\Activate.ps1`;
+install pinned requirements; verify imports; run tests. If execution
+policy blocks activation, use the venv interpreter directly rather than
+weakening system policy.
+
+  py --version
+  py -m venv .venv
+  .\.venv\Scripts\python.exe -m pip install --upgrade pip
+  .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+  .\.venv\Scripts\python.exe -m pytest -q
+
+10. Implementation phases and required deliverables
+
+Phase 0 — Workspace and environment
+
+-   Inspect workspace, Python, Git, available disk/RAM and network
+    access.
+
+-   Create project structure, virtual environment, requirements lock/pin
+    file, README and logging.
+
+-   Create a project configuration with global seed, paths, dataset
+    registry and compute budget.
+
+-   Run environment smoke tests.
+
+Required deliverables: README.md; requirements.txt/pyproject.toml;
+environment_report.md; project skeleton.
+
+Phase 1 — Dataset acquisition and audit
+
+-   Download official raw files; hash and preserve originals.
+
+-   Parse each file and create a data dictionary.
+
+-   Run full data quality, missingness, duplicates, class balance,
+    feature-type, range and leakage-risk audit.
+
+-   Write dataset acceptance/rejection decision with evidence.
+
+Required deliverables: dataset_audit_report.md; dataset_audit.xlsx/csv;
+data_dictionary.csv; raw_data_manifest.json; audit plots.
+
+Phase 2 — Literature review
+
+-   Run documented searches with exact queries and dates.
+
+-   Deduplicate results, screen titles/abstracts, retrieve accessible
+    full texts and record exclusion reasons.
+
+-   Extract methods/results/limitations into the matrix.
+
+-   Build thematic synthesis and candidate research gap; verify every
+    citation.
+
+Required deliverables: search_log.md; screening_log.csv;
+extraction_matrix.xlsx/csv; references.bib; literature_review_draft.md;
+gap_synthesis.md.
+
+Phase 3 — Final protocol and preregistration-style lock
+
+-   Combine dataset and literature evidence.
+
+-   Freeze target definitions, inclusion criteria, primary metric,
+    baseline list, validation, optimizer budgets, seeds and analysis
+    plan in a versioned protocol.
+
+-   Record any deviations later with timestamp and reason.
+
+Required deliverables: protocol_v1.md; protocol_config.yaml;
+decision_log.md.
+
+Phase 4 — Algorithm implementation and tests
+
+-   Implement MI, BPSO, BGWO and BGA with deterministic seeds and
+    evaluation-budget accounting.
+
+-   Implement fold-safe preprocessing and nested CV interfaces.
+
+-   Write unit tests for binary masks, non-empty subsets, fitness
+    calculation, no leakage, budget counts and deterministic
+    reproducibility.
+
+-   Run toy-data tests and small pilot.
+
+Required deliverables: src implementation; tests/; test_report.md;
+pilot_report.md.
+
+Phase 5 — Full experiments
+
+-   Execute predeclared experiments dataset by dataset.
+
+-   Save per-fold/per-seed selected features, predictions,
+    probabilities, metrics, runtime, logs and configs.
+
+-   Resume safely after interruption without overwriting valid results.
+
+-   Do not alter protocol based on outer test performance.
+
+Required deliverables: experiment_manifest.csv; raw result files; run
+logs; completion report.
+
+Phase 6 — Statistical analysis, stability and SHAP
+
+-   Aggregate outer-fold results and compute metrics/uncertainty.
+
+-   Compare methods with dependence-aware statistical analysis and
+    multiple-comparison handling.
+
+-   Compute feature selection stability and SHAP summaries.
+
+-   Check sensitivity to alpha, MI threshold/top-k and optimizer budget
+    where planned.
+
+Required deliverables: statistical_analysis.md; metrics tables;
+stability tables/plots; SHAP plots; sensitivity report.
+
+Phase 7 — Research reporting
+
+-   Generate methods, results, discussion, limitations and conclusion
+    drafts from actual outputs.
+
+-   Cross-check every table/figure against machine-readable results.
+
+-   Use citations only from verified bibliography and retain citation
+    provenance.
+
+-   Clearly state limitations and avoid clinical/causal/generalization
+    overclaims.
+
+Required deliverables: technical_report.md/docx; figures/; tables/;
+reproducibility appendix.
+
+Phase 8 — Final handover
+
+-   Run all tests from a clean environment.
+
+-   Verify raw-data hashes, configs, logs, scripts and result
+    provenance.
+
+-   Generate a concise executive summary and complete handover report.
+
+-   List unresolved issues, failed runs, assumptions and decisions
+    requiring supervisor review.
+
+Required deliverables: FINAL_HANDOVER_REPORT.md; final_report.docx;
+reproduction_instructions.md; artifact_manifest.csv.
+
+11. Quality gates and stop conditions
+
+  -----------------------------------------------------------------------
+  Gate                                Must pass before proceeding
+  ----------------------------------- -----------------------------------
+  G0 Environment                      Project runs; dependencies
+                                      recorded; tests pass.
+
+  G1 Dataset                          Target and predictors documented;
+                                      raw file hashed; leakage risks
+                                      assessed; dataset decision
+                                      recorded.
+
+  G2 Literature                       Search/screening log exists;
+                                      included references verified;
+                                      evidence matrix populated; gap not
+                                      overstated.
+
+  G3 Protocol                         Nested evaluation, baselines,
+                                      primary metric, budgets, seeds and
+                                      analysis are fixed and versioned.
+
+  G4 Code                             Unit tests pass; fold-safe
+                                      preprocessing verified; no
+                                      outer-test leakage; evaluation
+                                      budget accounting works.
+
+  G5 Experiments                      All planned runs complete or
+                                      deviations documented; no missing
+                                      result silently imputed.
+
+  G6 Analysis                         Tables reproduce from raw outputs;
+                                      statistical assumptions stated;
+                                      stability/SHAP are correctly
+                                      interpreted.
+
+  G7 Handover                         Clean rerun instructions,
+                                      environment manifest, logs,
+                                      configs, citations and limitations
+                                      included.
+  -----------------------------------------------------------------------
+
+Stop and report a blocker if the target cannot be defined, raw data
+cannot be legally/accessibly obtained, a severe unresolved leakage path
+exists, the environment cannot execute, or the planned evaluation is
+computationally infeasible. Do not silently substitute another dataset
+or algorithm.
+
+12. Required result tables and figures
+
+-   Dataset profile table: records, predictors, target distribution,
+    missingness, duplicates, feature types.
+
+-   Literature comparison matrix: datasets, methods, validation,
+    metrics, limitations.
+
+-   Experimental protocol table: outer/inner CV, repeats, optimizer
+    budgets, seeds, classifier settings.
+
+-   Main performance table by dataset and method: MCC, F1, sensitivity,
+    specificity, precision, ROC-AUC, PR-AUC with uncertainty.
+
+-   Feature compactness table: selected count and reduction percentage.
+
+-   Runtime/evaluation budget table.
+
+-   Feature stability table: Jaccard summaries and selection
+    frequencies.
+
+-   Statistical comparison table with effect sizes, adjusted p-values
+    where appropriate, and test rationale.
+
+-   SHAP global importance and cross-fold variation plots.
+
+-   Trade-off plots: MCC vs feature count; MCC vs runtime; stability vs
+    performance.
+
+-   Confusion matrices and ROC/PR curves where informative.
+
+13. Reporting and writing requirements
+
+Write in formal academic English for the thesis/paper draft. Keep a
+separate plain-language Bangla explanation for the researcher where
+useful. The report must contain: Abstract (only after results);
+Introduction; Related Work; Research Gap and Objectives; Dataset
+Description; Methodology; Experimental Setup; Results; Statistical
+Analysis; Explainability; Discussion; Threats to Validity; Limitations;
+Conclusion; References; Appendices.
+
+Use a consistent citation style (IEEE unless the department/supervisor
+specifies otherwise). Verify each reference against publisher/DOI
+metadata. Never cite a paper that was not actually inspected to the
+stated level. Cite dataset repository pages for data provenance.
+
+Describe all deviations from the planned protocol. Separate exploratory
+analyses from confirmatory/predeclared analyses. State whether reported
+metrics are fold means, pooled out-of-fold predictions, or another
+aggregation. Avoid mixing these estimands without explanation.
+
+14. Final handover report format
+
+-   Project status: completed / partially completed / blocked.
+
+-   What was executed, with exact dates and commands.
+
+-   Datasets used/excluded and evidence-based reasons.
+
+-   Literature search count, screening count, included paper count, and
+    access limitations.
+
+-   Final research question, objectives, hypotheses and protocol
+    version.
+
+-   Code architecture and environment versions.
+
+-   Experiment completion matrix, including failed or skipped runs.
+
+-   Main results with links/paths to raw result files.
+
+-   Stability, runtime, statistical and SHAP findings.
+
+-   Reproducibility instructions and expected run time.
+
+-   Known bugs, unresolved methodological questions, deviations and
+    threats to validity.
+
+-   A list of decisions that must be reviewed by the student/supervisor.
+
+15. Initial autonomous execution instruction
+
+Claude Code: begin with Phase 0 and proceed sequentially. You may run
+independent literature searches and dataset acquisition tasks in
+parallel only when this does not compromise traceability or resource
+limits. Maintain a continuously updated `progress.md` and
+`decision_log.md`. At the end of each phase, write a phase report and
+verify the quality gate. If a phase fails, diagnose and retry with a
+documented fix; if it remains blocked, preserve evidence and continue
+only with unaffected tasks.
+
+Use conservative compute budgets for pilot runs, estimate full runtime,
+then execute the locked experiment plan. Never let the agent silently
+reduce the experiment count or change folds, metrics, datasets,
+optimizers, or hyperparameters to make results look better. If compute
+constraints require a change, document the original plan, measured cost,
+proposed adjustment, and impact; mark resulting analysis as a deviation.
+
+When the project is complete, do not claim the thesis is ready for
+submission without a human academic review. Produce a complete evidence
+package so the student and supervisor can inspect and challenge every
+decision.
+
+Appendix A — Minimum configuration template
+
+  project:
+  name: clinical_hybrid_feature_selection
+  global_seed: 2026
+  timezone: Asia/Dhaka
+  datasets:
+  candidates: [ckd_uci_336, cleveland_uci_45, early_diabetes_uci_529]
+  reserve: [ckd_risk_factor_uci_857]
+  validation:
+  outer: repeated_stratified_k_fold
+  outer_splits: 5
+  outer_repeats: 2
+  inner_splits: 3
+  metrics:
+  primary: mcc
+  secondary: [f1, sensitivity, specificity, precision, roc_auc,
+  average_precision]
+  feature_selection:
+  filter: mutual_information
+  optimizers: [bpso, bgwo, bga]
+  alpha_grid: [0.90, 0.95, 0.98]
+  equal_fitness_evaluation_budget: true
+  require_nonempty_subset: true
+  models:
+  wrapper_fitness: random_forest
+  final_candidates: [random_forest, xgboost]
+  explainability:
+  method: shap
+  causal_claims_allowed: false
+  reporting:
+  save_fold_level_predictions: true
+  save_selected_features: true
+  save_runtime: true
+  save_random_seeds: true
+  save_environment: true
+
+Appendix B — First commands for Claude Code
+
+  # Run in PowerShell from the project root
+  py --version
+  git --version
+  Get-ChildItem
+  py -m venv .venv
+  .\.venv\Scripts\python.exe -m pip install --upgrade pip
+  # Agent should create requirements.txt before the next command:
+  .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+  .\.venv\Scripts\python.exe -m pytest -q
+
+Appendix C — Known foundational references to verify
+
+These are starting points, not a completed bibliography. Claude Code
+must verify exact metadata and inspect the sources before citing them.
+
+-   Varma, S. & Simon, R. (2006). Bias in error estimation when using
+    cross-validation for model selection. BMC Bioinformatics. DOI:
+    10.1186/1471-2105-7-91.
+
+-   Collins, G. S. et al. (2024). TRIPOD+AI statement: updated guidance
+    for reporting clinical prediction models that use regression or
+    machine learning methods. BMJ. Verify DOI and checklist.
+
+-   Lundberg, S. M. & Lee, S.-I. (2017). A Unified Approach to
+    Interpreting Model Predictions. NeurIPS.
+
+-   Chicco, D. & Jurman, G. (2020). The advantages of the Matthews
+    correlation coefficient (MCC) over F1 score and accuracy in binary
+    classification evaluation. BMC Genomics. Verify exact metadata.
+
+-   Mirjalili, S. & Lewis, A. (2013). S-shaped versus V-shaped transfer
+    functions for binary Particle Swarm Optimization. Swarm and
+    Evolutionary Computation. Verify exact metadata.
+
+-   Emary, E., Zawbaa, H. M. & Hassanien, A. E. (2016). Binary grey wolf
+    optimization approaches for feature selection. Neurocomputing.
+    Verify exact metadata.
+
+-   Barrera-García et al. (2024). Feature Selection Problem and
+    Metaheuristics: A Systematic Literature Review about Its
+    Formulation, Evaluation and Applications. Verify complete author
+    list and publication metadata.
+
+Document control: Version 1.0. Prepared 21 December 2026. This
+specification is intended to guide an AI coding/research agent; all
+academic decisions and outputs remain subject to student and supervisor
+review.
