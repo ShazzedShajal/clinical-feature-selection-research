@@ -25,6 +25,8 @@ import multiprocessing
 import math
 import queue
 import uuid
+import subprocess
+import socket
 from pathlib import Path, PurePath
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -148,7 +150,9 @@ def load_dataset(name, synthetic):
 
 def run_unit(exp, ds, rep, fold, tr, te, cfg, out_path, log_dir, synthetic,
              pipeline="protocol", unit_timeout_minutes=300.0,
-             lifecycle_root=None, lock_root=None):
+             lifecycle_root=None, lock_root=None,
+             worker_id=None, assignment_sha256=None, git_commit=None,
+             runtime_identity=None, results_root=None):
     t0 = time.perf_counter()
     effective_synthetic = bool(synthetic or str(ds).startswith("synthetic"))
     logf = log_dir / f"{exp}_{ds}_r{rep}_f{fold}.log"
@@ -166,11 +170,17 @@ def run_unit(exp, ds, rep, fold, tr, te, cfg, out_path, log_dir, synthetic,
                      else out_path.parent / "locks")
     lifecycle_root = Path(lifecycle_root)
     lock_root = Path(lock_root)
+    if results_root is None:
+        results_root = None
+    else:
+        results_root = Path(results_root)
 
     if out_path.exists():
         existing = validate_strict_unit(
             out_path,
             (exp, ds, rep, fold, cfg.get("alpha_primary", 0.95)),
+            results_root=results_root,
+            repository_root=ROOT,
         )
         if existing.valid:
             return dict(status="already_complete", seconds=0.0)
@@ -334,6 +344,13 @@ def run_unit(exp, ds, rep, fold, tr, te, cfg, out_path, log_dir, synthetic,
                     dataset_provenance=dataset_provenance_record,
                     seed_provenance=seed_provenance,
                     finished_at=dt.datetime.now().isoformat(timespec="seconds"),
+                    runtime_provenance={
+                        "worker_id": worker_id,
+                        "assignment_sha256": assignment_sha256,
+                        "git_commit": git_commit,
+                        "runtime_identity": runtime_identity,
+                        "staging_mode": bool(worker_id),
+                    },
                 )
                 if effective_synthetic:
                     try:
@@ -350,13 +367,15 @@ def run_unit(exp, ds, rep, fold, tr, te, cfg, out_path, log_dir, synthetic,
                         lambda path: validate_strict_unit(
                             path,
                             (exp, ds, rep, fold, cfg.get("alpha_primary", 0.95)),
-                            results_root=ROOT / "experiments" / "results_raw",
+                            results_root=results_root,
+                            repository_root=ROOT,
                         ),
                     )
                     strict = validate_strict_unit(
                         out_path,
                         (exp, ds, rep, fold, cfg.get("alpha_primary", 0.95)),
-                        results_root=ROOT / "experiments" / "results_raw",
+                        results_root=results_root,
+                        repository_root=ROOT,
                     )
                     if committed and strict.valid:
                         completed_error = safe_lifecycle("COMPLETED", commit_reason)
@@ -2140,6 +2159,16 @@ def main():
                     help="per-canonical-unit timeout; defaults to --max-minutes")
     ap.add_argument("--reconcile-only", action="store_true",
                     help="inspect manifest, results, lifecycle, locks, and temporary files without launching units")
+    ap.add_argument("--worker-id",
+                    help="isolated parallel-worker identifier, for example worker_1")
+    ap.add_argument("--units-file",
+                    help="CSV containing the canonical unit subset assigned to this worker")
+    ap.add_argument("--staging-root",
+                    help="root for isolated parallel worker staging; workers must use separate roots")
+    ap.add_argument("--merge-staging", nargs="+",
+                    help="merge completed isolated worker roots after all workers finish")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="validate isolated worker assignment without loading datasets or launching units")
     ap.add_argument("--validate-config", action="store_true",
                     help="validate and print the approved protocol configuration without running units")
     a = ap.parse_args()
@@ -2152,7 +2181,64 @@ def main():
         float(a.unit_timeout_minutes) if a.unit_timeout_minutes is not None
         else float(a.max_minutes)
     )
+    if a.merge_staging:
+        if a.synthetic or a.production_pilot or a.reconcile_only or a.budget or a.runs:
+            raise ValueError("--merge-staging is a post-execution offline operation")
+        from src.execution.parallel_staging import merge_staged_results
+
+        staged_roots = [Path(p) for p in a.merge_staging]
+        report = merge_staged_results(
+            staged_roots,
+            ROOT / "experiments" / "expected_unit_manifest.csv",
+            ROOT / "experiments" / "results_raw",
+            ROOT,
+        )
+        report_path = ROOT / "experiments" / "parallel_merge_report.json"
+        atomic_json(report_path, report)
+        print(json.dumps(report, indent=2), flush=True)
+        return 0 if not report["duplicates"] and not report["rejected"] else 1
     P = yaml.safe_load(open(a.config))
+    if a.dry_run:
+        if not (a.staging_root and a.worker_id and a.units_file):
+            raise ValueError("--dry-run requires --staging-root, --worker-id, and --units-file")
+        if a.synthetic or a.production_pilot or a.reconcile_only or a.budget or a.runs:
+            raise ValueError("--dry-run accepts no execution or override options")
+        from src.execution.parallel_staging import load_assignment, sha256_file
+
+        assignment = load_assignment(
+            ROOT / "experiments" / "expected_unit_manifest.csv",
+            Path(a.units_file),
+        )
+        excluded = (
+            (assignment["dataset"].astype(str) == "early_diabetes_uci_529")
+            & (assignment["repeat"].astype(int) == 0)
+            & (assignment["fold"].astype(int) == 0)
+        )
+        if bool(excluded.any()):
+            raise ValueError("Worker assignment contains an excluded Diabetes repeat-0/fold-0 unit")
+
+        primary = assignment.loc[assignment["experiment"].astype(str) == "primary"]
+        sensitivity = assignment.loc[assignment["experiment"].astype(str) == "sens_alpha"]
+        report = {
+            "dry_run": True,
+            "worker_id": a.worker_id,
+            "staging_root": str(Path(a.staging_root)),
+            "units_file": str(Path(a.units_file)),
+            "assignment_sha256": sha256_file(Path(a.units_file)),
+            "real_dataset_load": False,
+            "outer_test_vault_access": False,
+            "real_experiment_started": False,
+            "assignment_units": len(assignment),
+            "primary_units": len(primary),
+            "sens_alpha_units": len(sensitivity),
+            "selected_experiment": a.exp,
+            "selected_units": len(
+                assignment.loc[assignment["experiment"].astype(str) == str(a.exp)]
+            ),
+            "excluded_diabetes_r0_f0_units": 0,
+        }
+        print(json.dumps(report, indent=2), flush=True)
+        return 0
     if a.reconcile_only:
         if a.synthetic or a.production_pilot or a.budget or a.runs:
             raise ValueError("--reconcile-only accepts no execution or synthetic options")
@@ -2275,8 +2361,50 @@ def main():
     if a.budget or a.runs:
         assert a.synthetic, "budget/run overrides are allowed only for synthetic dry runs"
         cfg["budget"] = a.budget or cfg["budget"]; cfg["optimizer_runs"] = a.runs or cfg["optimizer_runs"]
-    base = ROOT / "experiments" / ("results_raw_synthetic" if a.synthetic else "results_raw") / a.exp
-    log_dir = ROOT / "experiments" / "logs"; log_dir.mkdir(parents=True, exist_ok=True)
+    assignment = None
+    worker_layout = None
+    if a.staging_root or a.worker_id or a.units_file:
+        if not (a.staging_root and a.worker_id and a.units_file):
+            raise ValueError("--staging-root, --worker-id, and --units-file must be used together")
+        if a.synthetic:
+            raise ValueError("Parallel staging is restricted to real-data execution")
+        from src.execution.parallel_staging import load_assignment, staging_layout, sha256_file
+
+        assignment = load_assignment(
+            ROOT / "experiments" / "expected_unit_manifest.csv",
+            Path(a.units_file),
+        )
+        worker_layout = staging_layout(Path(a.staging_root), a.worker_id)
+        worker_layout["root"].mkdir(parents=True, exist_ok=True)
+        assignment.to_csv(worker_layout["assignment"], index=False)
+        assignment_sha = sha256_file(worker_layout["assignment"])
+        try:
+            git_commit = subprocess.run(
+                ["git", "rev-parse", "HEAD"],
+                cwd=str(ROOT),
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+        except Exception:
+            git_commit = "unknown"
+        runtime_identity = {
+            "hostname": socket.gethostname(),
+            "python": sys.version.split()[0],
+            "platform": sys.platform,
+        }
+    else:
+        assignment_sha = None
+        git_commit = None
+        runtime_identity = None
+
+    if worker_layout is not None:
+        base = worker_layout["results"] / a.exp
+        log_dir = worker_layout["logs"]
+    else:
+        base = ROOT / "experiments" / ("results_raw_synthetic" if a.synthetic else "results_raw") / a.exp
+        log_dir = ROOT / "experiments" / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
     datasets = ["synthetic_ckdlike"] if a.synthetic else (a.datasets or P["datasets"])
     cfg_hash = hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest()[:12]
     (ROOT / "experiments" / "configs").mkdir(exist_ok=True)
@@ -2331,6 +2459,16 @@ def main():
             if rep not in E["repeats"]:
                 continue
             for alpha in E["alphas"]:
+                if assignment is not None:
+                    selected = (
+                        (assignment["experiment"].astype(str) == str(a.exp))
+                        & (assignment["dataset"].astype(str) == str(ds))
+                        & (assignment["repeat"].astype(int) == int(rep))
+                        & (assignment["fold"].astype(int) == int(fold))
+                        & (assignment["alpha"].astype(float).map(lambda x: abs(x - float(alpha)) <= 1e-12))
+                    )
+                    if not bool(selected.any()):
+                        continue
                 unit_cfg = dict(cfg, alpha_primary=alpha)
                 suffix = "" if a.exp == "primary" else f"_a{int(round(alpha * 100)):03d}"
                 out = base / ds / f"r{rep}_f{fold}{suffix}.json"
@@ -2345,18 +2483,31 @@ def main():
                         strict = validate_strict_unit(
                             out,
                             (a.exp, ds, rep, fold, alpha),
-                            results_root=ROOT / "experiments" / "results_raw",
+                            results_root=(worker_layout["results"] if worker_layout is not None
+                                          else ROOT / "experiments" / "results_raw"),
+                            repository_root=ROOT,
                         )
                         if strict.valid:
                             continue
                 units.append((a.exp, ds, rep, fold, tr.tolist(), te.tolist(), unit_cfg,
                               out, log_dir, a.synthetic, a.pipeline,
                               unit_timeout_minutes,
-                              ROOT / "experiments" / "lifecycle",
-                              ROOT / "experiments" / "locks"))
+                              (worker_layout["lifecycle"] if worker_layout is not None
+                               else ROOT / "experiments" / "lifecycle"),
+                              (worker_layout["locks"] if worker_layout is not None
+                               else ROOT / "experiments" / "locks"),
+                              a.worker_id if worker_layout is not None else None,
+                              assignment_sha,
+                              git_commit,
+                              runtime_identity,
+                              (worker_layout["results"] if worker_layout is not None
+                               else ROOT / "experiments" / "results_raw")))
     print(f"{len(units)} units to run (config {cfg_hash})", flush=True)
     t_start = time.time()
-    man = ROOT / "experiments" / ("experiment_manifest_synthetic.csv" if a.synthetic else "experiment_manifest.csv")
+    if worker_layout is not None:
+        man = worker_layout["manifest"]
+    else:
+        man = ROOT / "experiments" / ("experiment_manifest_synthetic.csv" if a.synthetic else "experiment_manifest.csv")
     new = not man.exists()
     with Parallel(n_jobs=a.n_jobs, backend="loky") as par:
         i = 0

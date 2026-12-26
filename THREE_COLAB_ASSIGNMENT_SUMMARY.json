@@ -1,0 +1,89 @@
+{
+  "eligible_units": 37,
+  "workers": {
+    "worker_1": {
+      "units": 13,
+      "sha256": "f95e743a7168c0e9d248e05dd8ebf167951d08090db6b4d576cab5104117fff0",
+      "by_experiment": {
+        "primary": 7,
+        "sens_alpha": 6
+      },
+      "by_dataset": {
+        "cleveland_uci_45": 8,
+        "early_diabetes_uci_529": 5
+      },
+      "by_alpha": {
+        "0.9": 3,
+        "0.95": 7,
+        "0.98": 3
+      },
+      "by_repeat": {
+        "0": 10,
+        "1": 3
+      },
+      "by_fold": {
+        "0": 2,
+        "1": 3,
+        "2": 2,
+        "3": 3,
+        "4": 3
+      }
+    },
+    "worker_2": {
+      "units": 12,
+      "sha256": "b0fbb23cbe517d4f6aa2593bf706fbc84f6e77af70bafc63d19a0427aad67ff0",
+      "by_experiment": {
+        "primary": 6,
+        "sens_alpha": 6
+      },
+      "by_dataset": {
+        "cleveland_uci_45": 6,
+        "early_diabetes_uci_529": 6
+      },
+      "by_alpha": {
+        "0.9": 4,
+        "0.95": 6,
+        "0.98": 2
+      },
+      "by_repeat": {
+        "0": 9,
+        "1": 3
+      },
+      "by_fold": {
+        "0": 1,
+        "1": 3,
+        "2": 3,
+        "3": 2,
+        "4": 3
+      }
+    },
+    "worker_3": {
+      "units": 12,
+      "sha256": "a584ec50023f03fbfb8f914737f5108d2126d34a571b154cd8dc897a73f5a67d",
+      "by_experiment": {
+        "primary": 6,
+        "sens_alpha": 6
+      },
+      "by_dataset": {
+        "cleveland_uci_45": 6,
+        "early_diabetes_uci_529": 6
+      },
+      "by_alpha": {
+        "0.9": 2,
+        "0.95": 6,
+        "0.98": 4
+      },
+      "by_repeat": {
+        "0": 8,
+        "1": 4
+      },
+      "by_fold": {
+        "0": 2,
+        "1": 2,
+        "2": 3,
+        "3": 3,
+        "4": 2
+      }
+    }
+  }
+}
