@@ -1,0 +1,20 @@
+{
+  "status": "TIMEOUT",
+  "complete": false,
+  "dataset": "early_diabetes_uci_529",
+  "repeat": 0,
+  "fold": 0,
+  "alpha": 0.95,
+  "result_file": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\pilot_runs\\production_pilot_r0_f0\\results_raw\\primary\\early_diabetes_uci_529\\r0_f0.json",
+  "progress_file": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\pilot_runs\\production_pilot_r0_f0\\progress.jsonl",
+  "rss_file": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\pilot_runs\\production_pilot_r0_f0\\rss_samples.jsonl",
+  "config_hash": "d16ba5fad38dc3a3e7b21a1efa843f22248fb50ed66bd4b46d50e799563b984a",
+  "started_at": "2026-12-25T02:45:53",
+  "runtime_s": 29068.200974099997,
+  "elapsed_s": 29060.147327399998,
+  "max_minutes": 240.0,
+  "fold_runtime_s": 29060.147327399998,
+  "peak_rss_mb": 312.2109375,
+  "error": "Production pilot exceeded the configured 240-minute timeout",
+  "finished_at": "2026-12-25T10:50:15"
+}

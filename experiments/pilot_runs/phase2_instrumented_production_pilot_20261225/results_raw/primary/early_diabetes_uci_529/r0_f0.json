@@ -1,0 +1,15 @@
+{
+  "dataset": "early_diabetes_uci_529",
+  "repeat": 0,
+  "fold": 0,
+  "pipeline": "protocol",
+  "status": "timeout",
+  "complete": false,
+  "error": "Production pilot exceeded the configured 240-minute timeout",
+  "elapsed_s": 14400.018712699995,
+  "max_minutes": 240.0,
+  "worker_pid": 24180,
+  "executable_hash": "737a7e3b71e3578f8432acc7dd88c452e593622c544bc13da4789d69c63da5ae",
+  "production_config_hash": "4474b8ce799ce9ad341281ba592c4273a3419fff931001105bf1c4a635502ce6",
+  "dataset_hash": "7889d9d0beb7dd1ccc58da99f72763f16afb259b5dbbaa086f8195366ff66137"
+}

@@ -82,7 +82,7 @@ def test_protocol_split_manifests_cover_outer_inner_fitness():
                                 log=lambda *a: None)
     manifests = r["split_manifests"]
     roles = {m["partition_role"] for m in manifests}
-    assert roles == {"outer_test", "inner", "fitness"}
+    assert roles == {"outer_test", "inner", "fitness", "outer_fitness"}
     assert any(m["partition_role"] == "outer_test" and m["validation_row_identifiers"] == te.tolist()
                for m in manifests)
     fitness = [m for m in manifests if m["partition_role"] == "fitness"]
@@ -107,6 +107,19 @@ def test_outer_test_vault_rejects_prematerialization_and_second_access():
     try:
         vault.materialize_once()
         assert False, "second outer-test materialization should fail"
+    except OuterTestAccessError:
+        pass
+    try:
+        vault.authorize()
+        assert False, "authorization after materialization should fail"
+    except OuterTestAccessError:
+        pass
+
+    fresh = OuterTestVault(X, y, [4, 5])
+    fresh.authorize()
+    try:
+        fresh.authorize()
+        assert False, "authorization should be granted exactly once"
     except OuterTestAccessError:
         pass
 

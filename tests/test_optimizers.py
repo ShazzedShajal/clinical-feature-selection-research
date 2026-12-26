@@ -168,6 +168,124 @@ def test_fold_specific_projection_and_repair(folds):
     assert all(x.any() for x in effective)
 
 
+def test_instrumentation_fields_and_intervals(folds):
+    e = ev(folds, budget=2)
+    m = np.ones(12, bool)
+    m[4:] = False
+    f = e(m)
+    assert np.isfinite(f)
+    assert len(e.rf_fit_times_s) == e.n_classifier_fits
+    assert len(e.candidate_eval_times_s) == e.n_unique
+    assert len(e.rf_fit_intervals_ns) == e.n_classifier_fits
+    assert len(e.candidate_eval_intervals_ns) == e.n_unique
+    assert all(end >= start for start, end in e.rf_fit_intervals_ns)
+    assert all(end >= start for start, end in e.candidate_eval_intervals_ns)
+    assert sum(e.rf_fit_times_s) >= 0
+
+    r = OPTIMIZERS["bga"](ev(folds, budget=25), seed=11, pop=6)
+    assert r["n_requests"] == r["n_unique"] + r["n_cache_hits"]
+    assert r["n_classifier_fits"] == 3 * r["n_evals"]
+    assert r["total_rf_fit_time_s"] >= 0
+    assert r["mean_rf_fit_time_s"] >= 0
+    assert r["total_candidate_eval_time_s"] >= 0
+    assert r["mean_candidate_eval_time_s"] >= 0
+    assert r["total_cache_lookup_time_s"] >= 0
+    assert r["total_fitness_aggregation_time_s"] >= 0
+
+
+def test_fold_specific_cache_key_separates_model_partition_and_seed(folds):
+    masks = [np.arange(12) < 6 for _ in folds]
+    ranks = [np.arange(12)[::-1] for _ in folds]
+    canonical = np.zeros(12, bool)
+    canonical[0:4] = True
+
+    base = FoldSpecificCVEvaluator(
+        folds, masks, ranks, 0.95, 30, 1, 10,
+        partition_id="partition-a")
+    keys = {
+        "base": base._key(canonical),
+        "partition": FoldSpecificCVEvaluator(
+            folds, masks, ranks, 0.95, 30, 1, 10,
+            partition_id="partition-b")._key(canonical),
+        "seed": FoldSpecificCVEvaluator(
+            folds, masks, ranks, 0.95, 30, 2, 10,
+            partition_id="partition-a")._key(canonical),
+        "trees": FoldSpecificCVEvaluator(
+            folds, masks, ranks, 0.95, 30, 1, 11,
+            partition_id="partition-a")._key(canonical),
+        "alpha": FoldSpecificCVEvaluator(
+            folds, masks, ranks, 0.90, 30, 1, 10,
+            partition_id="partition-a")._key(canonical),
+        "eligibility": FoldSpecificCVEvaluator(
+            folds, [np.arange(12) < 5 for _ in folds], ranks,
+            0.95, 30, 1, 10, partition_id="partition-a")._key(canonical),
+    }
+    assert len(set(keys.values())) == len(keys)
+
+
+def test_exact_fit_cache_reuses_and_matches_baseline_exactly(folds):
+    masks = [np.arange(12) < 4 for _ in folds]
+    ranks = [np.arange(12)[::-1] for _ in folds]
+    baseline = FoldSpecificCVEvaluator(
+        folds, masks, ranks, 0.95, 30, 1, 10,
+        partition_id="exact-reuse-a", partition_fingerprint="partition-a",
+        exact_fit_cache=False)
+    optimized = FoldSpecificCVEvaluator(
+        folds, masks, ranks, 0.95, 30, 1, 10,
+        partition_id="exact-reuse-a", partition_fingerprint="partition-a",
+        exact_fit_cache=True)
+
+    m1 = np.zeros(12, bool); m1[0:3] = True
+    m2 = np.zeros(12, bool); m2[0:3] = True; m2[10] = True
+
+    baseline_f1 = baseline(m1)
+    baseline_f2 = baseline(m2)
+    optimized_f1 = optimized(m1)
+    optimized_f2 = optimized(m2)
+
+    assert optimized_f1 == pytest.approx(baseline_f1)
+    assert optimized_f2 == pytest.approx(baseline_f2)
+    assert optimized.n_fitted_model_reuses == 3
+    assert optimized.n_classifier_fits == 3
+
+
+def test_exact_fit_cache_separates_masks_seeds_partitions_and_config(folds):
+    masks = [np.arange(12) < 10 for _ in folds]
+    ranks = [np.arange(12)[::-1] for _ in folds]
+    def evaluator(mask, seed, partition, trees, n_jobs=1):
+        e = FoldSpecificCVEvaluator(
+            folds, masks, ranks, 0.95, 30, seed, trees,
+            partition_id=partition, partition_fingerprint=partition,
+            exact_fit_cache=True, n_jobs=n_jobs)
+        effective = e.repair_effective(mask, 0)
+        return e._model_fit_key(folds[0][0], np.array([0, 1]), np.array([0, 1]),
+                                effective, 0)
+
+    base_mask = np.zeros(12, bool); base_mask[0:3] = True
+    keys = {
+        "base": evaluator(base_mask, 1, "partition-a", 10),
+        "mask": evaluator(np.r_[np.array([1, 1, 1]), np.zeros(9, bool)], 1, "partition-a", 10),
+        "seed": evaluator(base_mask, 2, "partition-a", 10),
+        "partition": evaluator(base_mask, 1, "partition-b", 10),
+        "trees": evaluator(base_mask, 1, "partition-a", 11),
+        "n_jobs": evaluator(base_mask, 1, "partition-a", 10, n_jobs=2),
+    }
+    assert len(set(keys.values())) == len(keys)
+
+
+def test_exact_fit_cache_disabled_by_default(folds):
+    masks = [np.ones(12, bool) for _ in folds]
+    ranks = [np.arange(12)[::-1] for _ in folds]
+    e = FoldSpecificCVEvaluator(
+        folds, masks, ranks, 0.95, 30, 1, 10,
+        partition_id="default-option", partition_fingerprint="default-option")
+    m = np.zeros(12, bool); m[0:3] = True
+    e(m)
+    assert not e.exact_fit_cache
+    assert not e.fitted_model_cache
+    assert e.n_classifier_fits == 3
+
+
 def test_rf_roles():
     from pathlib import Path
     import yaml

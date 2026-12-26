@@ -1,0 +1,1 @@
+{"actual_rf_fits": 45759, "cache_hits": 7247, "candidate_requests": 22500, "cumulative_cache_lookup_time_s": 0.500392700035377, "cumulative_fitness_aggregation_time_s": 0.5093213000159267, "cumulative_rf_fit_time_s": 15147.869223200008, "last_completed_stage": "result_serialization", "optimizer_run_elapsed_s": 11495.466877599998, "unique_evaluations": 15253}

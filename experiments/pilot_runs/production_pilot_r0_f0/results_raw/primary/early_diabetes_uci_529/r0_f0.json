@@ -1,0 +1,11 @@
+{
+  "dataset": "early_diabetes_uci_529",
+  "repeat": 0,
+  "fold": 0,
+  "pipeline": "protocol",
+  "status": "timeout",
+  "complete": false,
+  "error": "Production pilot exceeded the configured 240-minute timeout",
+  "elapsed_s": 29060.147327399998,
+  "max_minutes": 240.0
+}

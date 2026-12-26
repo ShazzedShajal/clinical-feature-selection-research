@@ -70,11 +70,41 @@ def _result(tr, ev, name, params, stop_reason):
         cache_key = ev._key(tr.best_x)
     else:
         cache_key = np.packbits(tr.best_x).tobytes()
+    rf_times = getattr(ev, "rf_fit_times_s", [])
+    candidate_times = getattr(ev, "candidate_eval_times_s", [])
+    cache_lookup_times = getattr(ev, "cache_lookup_times_s", [])
+    aggregation_times = getattr(ev, "fitness_aggregation_times_s", [])
+    rf_intervals = getattr(ev, "rf_fit_intervals_ns", [])
+    candidate_intervals = getattr(ev, "candidate_eval_intervals_ns", [])
+    total_rf = float(sum(rf_times))
+    total_candidate = float(sum(candidate_times))
+    total_cache_lookup = float(sum(cache_lookup_times))
+    total_aggregation = float(sum(aggregation_times))
     return {"optimizer": name, "best_mask": tr.best_x, "best_fitness": float(tr.best_f),
             "best_inner_mcc": float(ev.cache[cache_key][1]),
             "n_evals": ev.n_evals, "n_requests": ev.n_requests,
             "n_unique": ev.n_unique, "n_cache_hits": ev.n_cache_hits,
             "n_classifier_fits": ev.n_classifier_fits, "n_degenerate_mcc": ev.n_degenerate,
+            "n_fitted_model_reuses": getattr(ev, "n_fitted_model_reuses", 0),
+            "total_rf_fit_time_s": total_rf,
+            "mean_rf_fit_time_s": (total_rf / len(rf_times)) if rf_times else 0.0,
+            "total_candidate_eval_time_s": total_candidate,
+            "mean_candidate_eval_time_s": (
+                total_candidate / len(candidate_times)) if candidate_times else 0.0,
+            "total_cache_lookup_time_s": total_cache_lookup,
+            "mean_cache_lookup_time_s": (
+                total_cache_lookup / len(cache_lookup_times)) if cache_lookup_times else 0.0,
+            "total_fitness_aggregation_time_s": total_aggregation,
+            "mean_fitness_aggregation_time_s": (
+                total_aggregation / len(aggregation_times)) if aggregation_times else 0.0,
+            "candidate_fitness_intervals_ns": [
+                {"start_ns": start, "end_ns": end}
+                for start, end in candidate_intervals
+            ],
+            "rf_fit_intervals_ns": [
+                {"start_ns": start, "end_ns": end}
+                for start, end in rf_intervals
+            ],
             "iterations": tr.iterations, "stop_reason": stop_reason,
             "convergence": list(ev.history), "params": params}
 

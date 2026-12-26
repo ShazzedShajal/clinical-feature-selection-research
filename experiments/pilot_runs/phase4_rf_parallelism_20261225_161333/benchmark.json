@@ -1,0 +1,78 @@
+{
+  "run_id": "phase4_rf_parallelism_20261225_161333",
+  "scope": "bounded synthetic RF parallelism benchmark",
+  "production_protocol_not_run": true,
+  "nested_parallelism": false,
+  "fixed_seed": 424242,
+  "train_test_split_seed": 424242,
+  "data": {
+    "n_samples": 600,
+    "n_features_full": 40,
+    "n_features_selected": 20,
+    "selected_feature_indices": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11,
+      12,
+      13,
+      14,
+      15,
+      16,
+      17,
+      18,
+      19
+    ]
+  },
+  "rf": {
+    "n_estimators": 300,
+    "random_state": 424242,
+    "max_features": "sqrt",
+    "min_samples_leaf": 1,
+    "class_weight": null,
+    "n_jobs_values": [
+      1,
+      2
+    ]
+  },
+  "environment": {
+    "python": "3.12.6",
+    "sklearn": "1.5.2",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "logical_cpu_count": 4
+  },
+  "results": [
+    {
+      "n_jobs": 1,
+      "wall_seconds": 2.070670799992513,
+      "cpu_user_seconds": 1.25,
+      "cpu_system_seconds": 0.015625,
+      "rss_before_mb": 148.6796875,
+      "rss_after_mb": 152.37109375,
+      "rss_delta_mb": 3.69140625,
+      "mcc": 0.5103545438827408,
+      "prediction_count": 150
+    },
+    {
+      "n_jobs": 2,
+      "wall_seconds": 1.9970854999992298,
+      "cpu_user_seconds": 1.1875,
+      "cpu_system_seconds": 0.125,
+      "rss_before_mb": 152.46484375,
+      "rss_after_mb": 153.19140625,
+      "rss_delta_mb": 0.7265625,
+      "mcc": 0.5103545438827408,
+      "prediction_count": 150
+    }
+  ],
+  "prediction_exact_equality": true,
+  "mcc_exact_equality": true
+}

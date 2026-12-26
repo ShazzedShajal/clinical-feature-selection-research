@@ -1,0 +1,49 @@
+{
+  "status": "VALIDATION_FAILED",
+  "complete": false,
+  "dataset": "early_diabetes_uci_529",
+  "repeat": 0,
+  "fold": 0,
+  "alpha": 0.95,
+  "result_file": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\pilot_runs\\authorized_phase7h_diabetes_r0_f0_20261226\\results_raw\\primary\\early_diabetes_uci_529\\r0_f0.json",
+  "progress_file": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\pilot_runs\\authorized_phase7h_diabetes_r0_f0_20261226\\progress.jsonl",
+  "rss_file": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\pilot_runs\\authorized_phase7h_diabetes_r0_f0_20261226\\rss_samples.jsonl",
+  "config_hash": "d33ae357a260c1e3482f0e37a4fbbad0fa5b6dc1ae1d1ddba7505d9f80a21250",
+  "production_config_hash": "4474b8ce799ce9ad341281ba592c4273a3419fff931001105bf1c4a635502ce6",
+  "dataset_hash": "7889d9d0beb7dd1ccc58da99f72763f16afb259b5dbbaa086f8195366ff66137",
+  "executable": "C:\\Users\\Shajal\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+  "executable_hash": "737a7e3b71e3578f8432acc7dd88c452e593622c544bc13da4789d69c63da5ae",
+  "seed_information": {
+    "global_seed": 2026,
+    "outer_seed": 2026,
+    "inner_splits": 3,
+    "fitness_splits": 3
+  },
+  "started_at": "2026-12-26T00:37:18",
+  "runtime_s": 15833.101662,
+  "fold_runtime_s": 15827.3233449,
+  "peak_rss_mb": 415.59375,
+  "worker_pid": 9060,
+  "strict_validation": {
+    "valid": false,
+    "identity": [
+      "primary",
+      "early_diabetes_uci_529",
+      0,
+      0,
+      0.95
+    ],
+    "path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\pilot_runs\\authorized_phase7h_diabetes_r0_f0_20261226\\results_raw\\primary\\early_diabetes_uci_529\\r0_f0.json",
+    "reasons": [
+      "Dataset fingerprint provenance is missing",
+      "Configuration fingerprint is missing",
+      "Seed provenance is missing"
+    ],
+    "limitations": [
+      "Outer and inner split reconstruction is limited to split manifests and materialized indices/groups present in the result; an independently rebuilt split is not accepted unless the evidence is complete.",
+      "Seed provenance verifies the existing crc32 derivation for recorded inner, MI, outer-fitness, final-model, and outer-optimizer stages; stage-specific seed inputs not recorded by the implementation cannot be reconstructed."
+    ]
+  },
+  "error": "Strict isolated pilot result validation failed: Dataset fingerprint provenance is missing; Configuration fingerprint is missing; Seed provenance is missing",
+  "finished_at": "2026-12-26T05:01:12"
+}

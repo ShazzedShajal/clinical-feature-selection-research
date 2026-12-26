@@ -14,6 +14,9 @@ raises BudgetExhausted and the optimiser returns its best-so-far solution.
 from __future__ import annotations
 
 import warnings
+import time
+import hashlib
+import sklearn
 
 import numpy as np
 from sklearn.ensemble import RandomForestClassifier
@@ -36,8 +39,8 @@ def safe_mcc(y_true, y_pred):
         return float(matthews_corrcoef(y_true, y_pred)), False
 
 
-def make_fitness_classifier(seed: int, n_estimators: int = 300):
-    return RandomForestClassifier(n_estimators=n_estimators, random_state=seed, n_jobs=1)
+def make_fitness_classifier(seed: int, n_estimators: int = 300, n_jobs: int = 1):
+    return RandomForestClassifier(n_estimators=n_estimators, random_state=seed, n_jobs=n_jobs)
 
 
 class InnerCVEvaluator:
@@ -61,6 +64,10 @@ class InnerCVEvaluator:
         self.n_classifier_fits = 0
         self.n_degenerate = 0
         self.history = []           # best fitness after each unique evaluation
+        self.candidate_eval_times_s = []
+        self.rf_fit_times_s = []
+        self.candidate_eval_intervals_ns = []
+        self.rf_fit_intervals_ns = []
 
     @property
     def n_evals(self):
@@ -78,7 +85,13 @@ class InnerCVEvaluator:
         for fm, y_tr, y_va in self.inner_folds:
             Xtr, Xva = fm.subset(full)
             clf = make_fitness_classifier(self.clf_seed, self.n_estimators)
+            rf_t0 = time.perf_counter()
+            rf_start_ns = time.time_ns()
             clf.fit(Xtr, y_tr)
+            rf_elapsed = time.perf_counter() - rf_t0
+            rf_end_ns = time.time_ns()
+            self.rf_fit_times_s.append(rf_elapsed)
+            self.rf_fit_intervals_ns.append((rf_start_ns, rf_end_ns))
             self.n_classifier_fits += 1
             s, deg = safe_mcc(y_va, clf.predict(Xva))
             self.n_degenerate += int(deg)
@@ -97,7 +110,12 @@ class InnerCVEvaluator:
             self.n_cache_hits += 1
             return self.cache[key][0]
         self.n_requests += 1
+        candidate_t0 = time.perf_counter()
+        candidate_start_ns = time.time_ns()
         mcc = self.mcc_of(cand_mask)
+        candidate_end_ns = time.time_ns()
+        self.candidate_eval_times_s.append(time.perf_counter() - candidate_t0)
+        self.candidate_eval_intervals_ns.append((candidate_start_ns, candidate_end_ns))
         fit = self.alpha * (1.0 - mcc) + (1.0 - self.alpha) * cand_mask.sum() / self.m
         self.n_unique += 1
         self.cache[key] = (fit, mcc)
@@ -116,7 +134,9 @@ class FoldSpecificCVEvaluator:
 
     def __init__(self, inner_folds, eligibility_masks, repair_ranks, alpha: float,
                  budget: int, clf_seed: int, n_estimators: int = 300,
-                 partition_id: str = "default", log=None):
+                 partition_id: str = "default", log=None, diagnostics=None,
+                 exact_fit_cache: bool = False, n_jobs: int = 1,
+                 partition_fingerprint: str | None = None):
         self.inner_folds = inner_folds
         self.eligibility_masks = [np.asarray(x, dtype=bool) for x in eligibility_masks]
         self.repair_ranks = [np.asarray(x, dtype=int) for x in repair_ranks]
@@ -124,8 +144,15 @@ class FoldSpecificCVEvaluator:
         self.budget = budget
         self.clf_seed = clf_seed
         self.n_estimators = n_estimators
+        self.n_jobs = n_jobs
+        self.exact_fit_cache = bool(exact_fit_cache)
+        self.partition_fingerprint = (
+            str(partition_fingerprint) if partition_fingerprint is not None
+            else str(partition_id)
+        )
         self.partition_id = str(partition_id)
         self.log = log
+        self.diagnostics = diagnostics
         self.p_total = len(inner_folds[0][0].groups)
         self.m = self.p_total
         if len(self.eligibility_masks) != len(inner_folds):
@@ -138,8 +165,16 @@ class FoldSpecificCVEvaluator:
         self.n_unique = 0
         self.n_cache_hits = 0
         self.n_classifier_fits = 0
+        self.n_fitted_model_reuses = 0
         self.n_degenerate = 0
         self.history = []
+        self.candidate_eval_times_s = []
+        self.rf_fit_times_s = []
+        self.candidate_eval_intervals_ns = []
+        self.rf_fit_intervals_ns = []
+        self.cache_lookup_times_s = []
+        self.fitness_aggregation_times_s = []
+        self.fitted_model_cache: dict[tuple, RandomForestClassifier] = {}
 
     @property
     def n_evals(self):
@@ -151,11 +186,13 @@ class FoldSpecificCVEvaluator:
                                      for x in self.eligibility_masks)
         repair_bytes = b"".join(np.asarray(x, dtype="<i4").tobytes()
                                 for x in self.repair_ranks)
-        return b"|".join((self.partition_id.encode(), canonical_bytes,
+        return b"|".join((self.partition_fingerprint.encode(), self.partition_id.encode(), canonical_bytes,
                           eligibility_bytes, repair_bytes,
                           str(self.alpha).encode(),
                           str(self.clf_seed).encode(),
-                          str(self.n_estimators).encode()))
+                          str(self.n_estimators).encode(),
+                          str(self.n_jobs).encode(),
+                          f"RandomForestClassifier:{sklearn.__version__}".encode()))
 
     def repair_effective(self, canonical: np.ndarray, fold: int) -> np.ndarray:
         eligibility = self.eligibility_masks[fold]
@@ -172,28 +209,75 @@ class FoldSpecificCVEvaluator:
                 effective[int(np.flatnonzero(eligibility)[0])] = True
         return effective
 
+    def _array_fingerprint(self, array: np.ndarray) -> str:
+        arr = np.ascontiguousarray(array)
+        return hashlib.sha256(
+            arr.dtype.str.encode("ascii") + b"\0" + arr.shape.__repr__().encode("ascii")
+            + b"\0" + arr.tobytes()
+        ).hexdigest()
+
+    def _model_fit_key(self, fm, y_tr, y_va, effective: np.ndarray,
+                       fold: int) -> tuple:
+        clf = make_fitness_classifier(self.clf_seed, self.n_estimators, self.n_jobs)
+        params = tuple(sorted(
+            (str(k), repr(v)) for k, v in clf.get_params(deep=True).items()
+        ))
+        return (
+            "RandomForestClassifier",
+            str(sklearn.__version__),
+            self.partition_fingerprint,
+            str(self.partition_id),
+            int(fold),
+            self._array_fingerprint(fm.X_train),
+            self._array_fingerprint(fm.X_test),
+            self._array_fingerprint(np.asarray(y_tr)),
+            self._array_fingerprint(np.asarray(y_va)),
+            self._array_fingerprint(effective),
+            int(self.clf_seed),
+            int(self.n_estimators),
+            int(self.n_jobs),
+            params,
+        )
+
     def mcc_of(self, canonical: np.ndarray) -> tuple[float, list[np.ndarray]]:
         canonical = np.asarray(canonical, dtype=bool)
         scores = []
         effective_masks = []
         for fold, (fm, y_tr, y_va) in enumerate(self.inner_folds):
-            fold_t0 = __import__("time").perf_counter()
             effective = self.repair_effective(canonical, fold)
             effective_masks.append(effective)
             Xtr, Xva = fm.subset(effective)
-            clf = make_fitness_classifier(self.clf_seed, self.n_estimators)
-            if self.log:
-                self.log(f"[PILOT] | Dataset: early_diabetes_uci_529 | Outer fold: 1/1 | Method: BPSO | Stage: Fitness fold {fold + 1}/{len(self.inner_folds)} RF fit | Elapsed: 0.000 seconds | Status: RUNNING")
-            rf_t0 = __import__("time").perf_counter()
-            clf.fit(Xtr, y_tr)
-            self.n_classifier_fits += 1
-            if self.log:
-                self.log(f"[PILOT] | Dataset: early_diabetes_uci_529 | Outer fold: 1/1 | Method: BPSO | Stage: Fitness fold {fold + 1}/{len(self.inner_folds)} RF fit | Elapsed: {__import__('time').perf_counter() - rf_t0:.3f} seconds | Status: COMPLETED")
+            model_key = None
+            clf = None
+            rf_elapsed = None
+            if self.exact_fit_cache:
+                model_key = self._model_fit_key(fm, y_tr, y_va, effective, fold)
+                clf = self.fitted_model_cache.get(model_key)
+            if clf is None:
+                clf = make_fitness_classifier(
+                    self.clf_seed, self.n_estimators, self.n_jobs)
+                rf_t0 = time.perf_counter()
+                rf_start_ns = time.time_ns()
+                clf.fit(Xtr, y_tr)
+                rf_elapsed = time.perf_counter() - rf_t0
+                rf_end_ns = time.time_ns()
+                self.rf_fit_times_s.append(rf_elapsed)
+                self.rf_fit_intervals_ns.append((rf_start_ns, rf_end_ns))
+                self.n_classifier_fits += 1
+                if model_key is not None:
+                    self.fitted_model_cache[model_key] = clf
+            else:
+                self.n_fitted_model_reuses += 1
+                if self.diagnostics is not None:
+                    self.diagnostics({"fitted_model_reuses_delta": 1})
+            if rf_elapsed is not None and self.diagnostics is not None:
+                self.diagnostics({
+                    "actual_rf_fits_delta": 1,
+                    "cumulative_rf_fit_time_delta_s": rf_elapsed,
+                })
             s, deg = safe_mcc(y_va, clf.predict(Xva))
             self.n_degenerate += int(deg)
             scores.append(s)
-            if self.log:
-                self.log(f"[PILOT] | Dataset: early_diabetes_uci_529 | Outer fold: 1/1 | Method: BPSO | Stage: Fitness fold {fold + 1}/{len(self.inner_folds)} aggregation | Elapsed: {__import__('time').perf_counter() - fold_t0:.3f} seconds | Status: COMPLETED")
         return float(np.mean(scores)), effective_masks
 
     def __call__(self, canonical: np.ndarray) -> float:
@@ -203,24 +287,44 @@ class FoldSpecificCVEvaluator:
         if self.n_requests >= self.budget:
             raise BudgetExhausted
 
+        cache_lookup_t0 = time.perf_counter()
         key = self._key(canonical)
         self.n_requests += 1
+        cache_lookup_elapsed = time.perf_counter() - cache_lookup_t0
+        self.cache_lookup_times_s.append(cache_lookup_elapsed)
         if key in self.cache:
             self.n_cache_hits += 1
-            if self.log:
-                self.log(f"[PILOT] | Dataset: early_diabetes_uci_529 | Outer fold: 1/1 | Method: BPSO | Stage: Candidate cache hit request {self.n_requests} | Elapsed: 0.000 seconds | Status: COMPLETED")
+            if self.diagnostics is not None:
+                self.diagnostics({
+                    "candidate_requests_delta": 1,
+                    "cache_hits_delta": 1,
+                    "cache_lookup_delta_s": cache_lookup_elapsed,
+                })
             return self.cache[key][0]
+        if self.diagnostics is not None:
+            self.diagnostics({
+                "candidate_requests_delta": 1,
+                "cache_lookup_delta_s": cache_lookup_elapsed,
+            })
 
-        if self.log:
-            self.log(f"[PILOT] | Dataset: early_diabetes_uci_529 | Outer fold: 1/1 | Method: BPSO | Stage: Candidate unique evaluation request {self.n_requests} | Elapsed: 0.000 seconds | Status: RUNNING")
-        candidate_t0 = __import__("time").perf_counter()
+        candidate_t0 = time.perf_counter()
+        candidate_start_ns = time.time_ns()
         mcc, effective_masks = self.mcc_of(canonical)
+        candidate_end_ns = time.time_ns()
+        self.candidate_eval_times_s.append(time.perf_counter() - candidate_t0)
+        self.candidate_eval_intervals_ns.append((candidate_start_ns, candidate_end_ns))
+        aggregation_t0 = time.perf_counter()
         mean_size = float(np.mean([mask.sum() for mask in effective_masks]))
         fit = self.alpha * (1.0 - mcc) + (1.0 - self.alpha) * mean_size / self.m
+        aggregation_elapsed = time.perf_counter() - aggregation_t0
+        self.fitness_aggregation_times_s.append(aggregation_elapsed)
         self.n_unique += 1
         self.cache[key] = (fit, mcc)
         best = min(fit, self.history[-1]) if self.history else fit
         self.history.append(best)
-        if self.log:
-            self.log(f"[PILOT] | Dataset: early_diabetes_uci_529 | Outer fold: 1/1 | Method: BPSO | Stage: Candidate unique evaluation request {self.n_requests} | Elapsed: {__import__('time').perf_counter() - candidate_t0:.3f} seconds | Status: COMPLETED")
+        if self.diagnostics is not None:
+            self.diagnostics({
+                "unique_evaluations_delta": 1,
+                "fitness_aggregation_delta_s": aggregation_elapsed,
+            })
         return fit

@@ -1,0 +1,46 @@
+{
+  "pilot": true,
+  "isolated": true,
+  "dataset": "early_diabetes_uci_529",
+  "dataset_hash": "7889d9d0beb7dd1ccc58da99f72763f16afb259b5dbbaa086f8195366ff66137",
+  "executable": "C:\\Users\\Shajal\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+  "executable_hash": "737a7e3b71e3578f8432acc7dd88c452e593622c544bc13da4789d69c63da5ae",
+  "repeat": 0,
+  "fold": 0,
+  "alpha": 0.95,
+  "config": {
+    "global_seed": 2026,
+    "inner_splits": 3,
+    "fitness_splits": 3,
+    "fitness_n_estimators": 300,
+    "inner_validation_rf_trees": 300,
+    "final_rf_trees": 300,
+    "optimizers": [
+      "bpso",
+      "bgwo",
+      "bga"
+    ],
+    "alphas": [
+      0.95
+    ],
+    "optimizer_runs": 3,
+    "budget": 300,
+    "alpha_primary": 0.95,
+    "pop": 20,
+    "final_models": [
+      "random_forest"
+    ],
+    "per_run_eval_model": "random_forest",
+    "shap_models": [
+      "random_forest"
+    ]
+  },
+  "config_hash": "d16ba5fad38dc3a3e7b21a1efa843f22248fb50ed66bd4b46d50e799563b984a",
+  "production_config_hash": "4474b8ce799ce9ad341281ba592c4273a3419fff931001105bf1c4a635502ce6",
+  "seed_information": {
+    "global_seed": 2026,
+    "outer_seed": 2026,
+    "inner_splits": 3,
+    "fitness_splits": 3
+  }
+}

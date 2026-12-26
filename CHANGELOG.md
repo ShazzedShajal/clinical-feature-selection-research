@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-25 Phase 6C remediation
+
+- Replaced unit-lock compare-and-unlink release with OS-held exclusive ownership:
+  POSIX `flock` and Windows native file handles/byte-range locking.
+- Lock files remain as ownership state and use a released marker; no lock release
+  path calls unlink or deletes a potentially replaced lock file.
+- Added synthetic concurrent-release, stale-recovery, crash, and Windows sharing tests.
+- Added platform-native atomic no-overwrite result commits on Windows and Linux/macOS.
+- Added verified process-tree fallback behavior and fail-closed timeout termination errors.
+- Added synthetic concurrent-lock, concurrent-commit, and process access-denied tests.
+- Full suite: 132 passed, 0 failed, 3 existing statistical warnings.
+- Project remains NOT READY; no real-data or 40-unit experiment was executed.
+
 ## Phase 3.15
 
 - Added canonical 40-unit manifest and reconciliation/validation.

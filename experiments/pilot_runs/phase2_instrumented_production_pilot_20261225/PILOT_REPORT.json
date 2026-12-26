@@ -1,0 +1,31 @@
+{
+  "status": "TIMEOUT",
+  "complete": false,
+  "dataset": "early_diabetes_uci_529",
+  "repeat": 0,
+  "fold": 0,
+  "alpha": 0.95,
+  "result_file": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\pilot_runs\\phase2_instrumented_production_pilot_20261225\\results_raw\\primary\\early_diabetes_uci_529\\r0_f0.json",
+  "progress_file": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\pilot_runs\\phase2_instrumented_production_pilot_20261225\\progress.jsonl",
+  "rss_file": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\pilot_runs\\phase2_instrumented_production_pilot_20261225\\rss_samples.jsonl",
+  "config_hash": "d16ba5fad38dc3a3e7b21a1efa843f22248fb50ed66bd4b46d50e799563b984a",
+  "production_config_hash": "4474b8ce799ce9ad341281ba592c4273a3419fff931001105bf1c4a635502ce6",
+  "dataset_hash": "7889d9d0beb7dd1ccc58da99f72763f16afb259b5dbbaa086f8195366ff66137",
+  "executable": "C:\\Users\\Shajal\\AppData\\Local\\Programs\\Python\\Python312\\python.exe",
+  "executable_hash": "737a7e3b71e3578f8432acc7dd88c452e593622c544bc13da4789d69c63da5ae",
+  "seed_information": {
+    "global_seed": 2026,
+    "outer_seed": 2026,
+    "inner_splits": 3,
+    "fitness_splits": 3
+  },
+  "started_at": "2026-12-25T11:49:59",
+  "runtime_s": 14405.638764199997,
+  "elapsed_s": 14400.018712699995,
+  "max_minutes": 240.0,
+  "fold_runtime_s": 14400.018712699995,
+  "peak_rss_mb": 326.12109375,
+  "worker_pid": 24180,
+  "error": "Production pilot exceeded the configured 240-minute timeout",
+  "finished_at": "2026-12-25T15:49:59"
+}

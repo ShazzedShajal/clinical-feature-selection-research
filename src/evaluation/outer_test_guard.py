@@ -22,6 +22,8 @@ class OuterTestVault:
     def authorize(self) -> None:
         if self._materialized:
             raise OuterTestAccessError("outer test has already been materialized")
+        if self._authorized:
+            raise OuterTestAccessError("outer test has already been authorized")
         self._authorized = True
 
     def materialize_once(self):

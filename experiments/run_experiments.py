@@ -24,7 +24,7 @@ import threading
 import multiprocessing
 import math
 import queue
-from pathlib import Path
+from pathlib import Path, PurePath
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -44,9 +44,30 @@ from src.preflight import (diabetes_nested_preflight,
                            cleveland_official_preflight,
                            cleveland_nested_preflight)
 from src.splits import diabetes_outer_splits, cleveland_outer_splits
+from src.validation.strict_unit_validator import validate_strict_unit
+from src.validation.provenance import (
+    build_seed_provenance,
+    configuration_fingerprint,
+    dataset_provenance,
+)
+from src.execution.crash_safe import (
+    UnitLock,
+    atomic_commit_result,
+    atomic_commit_or_preserve_valid,
+    atomic_json,
+    detect_abandoned_running,
+    find_orphan_temporaries,
+    identity_tuple,
+    process_alive,
+    read_json,
+    strict_identity_matches,
+    update_lifecycle,
+)
 
 
 def _np(o):
+    if isinstance(o, PurePath):
+        return str(o)
     if isinstance(o, (np.integer,)):
         return int(o)
     if isinstance(o, (np.floating,)):
@@ -56,6 +77,14 @@ def _np(o):
     if isinstance(o, (np.bool_,)):
         return bool(o)
     raise TypeError(type(o))
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def load_dataset(name, synthetic):
@@ -91,56 +120,345 @@ def load_dataset(name, synthetic):
     return df, y, ft
 
 
-def run_unit(exp, ds, rep, fold, tr, te, cfg, out_path, log_dir, synthetic, pipeline="protocol"):
+def run_unit(exp, ds, rep, fold, tr, te, cfg, out_path, log_dir, synthetic,
+             pipeline="protocol", unit_timeout_minutes=110.0,
+             lifecycle_root=None, lock_root=None):
     t0 = time.perf_counter()
+    effective_synthetic = bool(synthetic or str(ds).startswith("synthetic"))
     logf = log_dir / f"{exp}_{ds}_r{rep}_f{fold}.log"
+    out_path = Path(out_path)
+    log_dir = Path(log_dir)
+    logf = log_dir / f"{exp}_{ds}_r{rep}_f{fold}.log"
+    identity = identity_tuple(exp, ds, rep, fold, cfg.get("alpha_primary", 0.95))
+    if lifecycle_root is None:
+        lifecycle_root = (ROOT / "experiments" / "lifecycle"
+                          if not effective_synthetic and out_path.is_relative_to(ROOT / "experiments" / "results_raw")
+                          else out_path.parent / "lifecycle")
+    if lock_root is None:
+        lock_root = (ROOT / "experiments" / "locks"
+                     if not effective_synthetic and out_path.is_relative_to(ROOT / "experiments" / "results_raw")
+                     else out_path.parent / "locks")
+    lifecycle_root = Path(lifecycle_root)
+    lock_root = Path(lock_root)
+
+    if out_path.exists():
+        existing = validate_strict_unit(
+            out_path,
+            (exp, ds, rep, fold, cfg.get("alpha_primary", 0.95)),
+        )
+        if existing.valid:
+            return dict(status="already_complete", seconds=0.0)
+
+    lifecycle_file = lifecycle_root / f"{identity[0]}__{identity[1]}__r{identity[2]}__f{identity[3]}__a{int(round(identity[4] * 100)):03d}.json"
+    previous_lifecycle = {}
+    if lifecycle_file.exists():
+        try:
+            previous_lifecycle = json.loads(lifecycle_file.read_text(encoding="utf-8"))
+        except Exception:
+            previous_lifecycle = {}
+    attempt = int(previous_lifecycle.get("attempt_number", 0)) + 1 if isinstance(previous_lifecycle, dict) else 1
+    lock = UnitLock(lock_root, identity)
+    acquired, lock_reason, lock_record = lock.acquire()
+    if not acquired:
+        return dict(status="lock_rejected", seconds=0.0, reason=lock_reason)
+    attempt_identity = lock.attempt_identity
+    heartbeat_stop = threading.Event()
+    heartbeat_thread = None
+    heartbeat_started = False
+    cleanup_failures = []
+    result = dict(status="failed", seconds=0.0)
+    unsafe_cleanup = False
+    terminal_lifecycle_state = None
+
+    def heartbeat_loop():
+        while not heartbeat_stop.wait(5.0):
+            try:
+                update_lifecycle(
+                    lifecycle_root, identity, "RUNNING", attempt,
+                    attempt_identity, process_id=os.getpid(),
+                )
+            except Exception:
+                return
+
+    def stop_heartbeat():
+        stopped_safely = True
+        heartbeat_stop.set()
+        if heartbeat_started and heartbeat_thread is not None:
+            try:
+                heartbeat_thread.join(timeout=1.0)
+            except BaseException as exc:
+                cleanup_failures.append(
+                    f"heartbeat_shutdown_failed:{type(exc).__name__}:{exc}"
+                )
+                stopped_safely = False
+            if heartbeat_thread.is_alive():
+                cleanup_failures.append(
+                    "heartbeat_shutdown_failed:thread_still_alive_after_join_timeout"
+                )
+                stopped_safely = False
+        return stopped_safely
+
+    def safe_lifecycle(state, reason=None, process_id=None):
+        nonlocal terminal_lifecycle_state
+        try:
+            kwargs = {}
+            if reason is not None:
+                kwargs["reason"] = reason
+            kwargs["process_id"] = os.getpid() if process_id is None else process_id
+            update_lifecycle(
+                lifecycle_root, identity, state, attempt,
+                attempt_identity, **kwargs,
+            )
+            terminal_lifecycle_state = state
+            return None
+        except BaseException as exc:
+            cleanup_failures.append(
+                f"{state}_lifecycle_update_failed:{type(exc).__name__}:{exc}"
+            )
+            return exc
+
     try:
-        X, y, ft = load_dataset(ds, synthetic)
-        lines = []
-        if pipeline == "protocol":
-            fold_t0 = time.perf_counter()
-            res = run_outer_fold_protocol(ds, X, y, ft, rep, fold,
-                                          np.asarray(tr), np.asarray(te), cfg,
-                                          log=lambda m: lines.append(m))
-            res["fold_runtime_s"] = time.perf_counter() - fold_t0
+        running_error = safe_lifecycle("RUNNING")
+        if running_error is not None:
+            result = dict(
+                status="failed",
+                seconds=time.perf_counter() - t0,
+                reason=f"RUNNING lifecycle update failed: {running_error}",
+            )
         else:
-            fold_t0 = time.perf_counter()
-            res = run_outer_fold(ds, X, y, ft, rep, fold,
-                                 np.asarray(tr), np.asarray(te), cfg,
-                                 log=lambda m: lines.append(m))
-            res["fold_runtime_s"] = time.perf_counter() - fold_t0
-        res.update(experiment=exp, complete=True, config=cfg,
-                   finished_at=dt.datetime.now().isoformat(timespec="seconds"))
-        tmp = out_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(res, default=_np))
-        os.replace(tmp, out_path)
-        logf.write_text("\n".join(lines))
-        return dict(status="ok", seconds=time.perf_counter() - t0)
-    except Exception:
+            try:
+                heartbeat_thread = threading.Thread(target=heartbeat_loop, daemon=True)
+                heartbeat_thread.start()
+                heartbeat_started = True
+            except BaseException as exc:
+                cleanup_failures.append(
+                    f"heartbeat_start_failed:{type(exc).__name__}:{exc}"
+                )
+                safe_lifecycle("FAILED", f"Heartbeat startup failed: {exc}")
+                result = dict(
+                    status="failed",
+                    seconds=time.perf_counter() - t0,
+                    reason=f"Heartbeat startup failed: {exc}",
+                )
+
+            if heartbeat_started:
+                X, y, ft = load_dataset(ds, synthetic)
+                dataset_provenance_record = None
+                if not effective_synthetic:
+                    try:
+                        dataset_provenance_record = dataset_provenance(ds, ROOT)
+                    except (FileNotFoundError, ValueError):
+                        if ds in {"early_diabetes_uci_529", "cleveland_uci_45"}:
+                            raise
+                lines = []
+                if pipeline == "protocol":
+                    fold_t0 = time.perf_counter()
+                    if effective_synthetic:
+                        res = run_outer_fold_protocol(
+                            ds, X, y, ft, rep, fold, np.asarray(tr), np.asarray(te), cfg,
+                            log=lambda m: lines.append(m),
+                        )
+                    else:
+                        res, worker_elapsed = _run_protocol_with_timeout(
+                            ds, X, y, ft, rep, fold, np.asarray(tr), np.asarray(te), cfg,
+                            unit_timeout_minutes,
+                            progress=lambda m: lines.append(m),
+                        )
+                    res["fold_runtime_s"] = time.perf_counter() - fold_t0
+                else:
+                    fold_t0 = time.perf_counter()
+                    res = run_outer_fold(
+                        ds, X, y, ft, rep, fold, np.asarray(tr), np.asarray(te), cfg,
+                        log=lambda m: lines.append(m),
+                    )
+                    res["fold_runtime_s"] = time.perf_counter() - fold_t0
+
+                seed_info = res.get("runtime_instrumentation", {}).get("seed_information", {})
+                seed_provenance = None
+                if not effective_synthetic and ds in {"early_diabetes_uci_529", "cleveland_uci_45"}:
+                    seed_provenance = build_seed_provenance(
+                        exp, ds, rep, fold, cfg.get("alpha_primary", 0.95),
+                        seed_info["inner_seed"], seed_info["mi_seed"],
+                    )
+                res.update(
+                    experiment=exp, complete=True, config=cfg,
+                    config_fingerprint=configuration_fingerprint(),
+                    dataset_provenance=dataset_provenance_record,
+                    seed_provenance=seed_provenance,
+                    finished_at=dt.datetime.now().isoformat(timespec="seconds"),
+                )
+                if effective_synthetic:
+                    try:
+                        atomic_commit_result(out_path, res, default=_np)
+                        commit_reason = "synthetic_atomic_commit"
+                    except FileExistsError:
+                        commit_reason = "synthetic_destination_already_exists"
+                    logf.write_text("\n".join(lines))
+                    result = dict(status="ok", seconds=time.perf_counter() - t0)
+                else:
+                    committed, commit_reason = atomic_commit_or_preserve_valid(
+                        out_path,
+                        res,
+                        lambda path: validate_strict_unit(
+                            path,
+                            (exp, ds, rep, fold, cfg.get("alpha_primary", 0.95)),
+                            results_root=ROOT / "experiments" / "results_raw",
+                        ),
+                    )
+                    strict = validate_strict_unit(
+                        out_path,
+                        (exp, ds, rep, fold, cfg.get("alpha_primary", 0.95)),
+                        results_root=ROOT / "experiments" / "results_raw",
+                    )
+                    if committed and strict.valid:
+                        completed_error = safe_lifecycle("COMPLETED", commit_reason)
+                        if completed_error is not None:
+                            safe_lifecycle("FAILED", f"COMPLETED lifecycle update failed: {completed_error}")
+                            result = dict(
+                                status="failed",
+                                seconds=time.perf_counter() - t0,
+                                reason=f"COMPLETED lifecycle update failed: {completed_error}",
+                            )
+                        else:
+                            result = dict(status="ok", seconds=time.perf_counter() - t0)
+                    else:
+                        failed_reason = (
+                            f"{commit_reason}; strict_validation_failed: "
+                            + "; ".join(strict.reasons)
+                        )
+                        safe_lifecycle("FAILED", failed_reason)
+                        logf.write_text("; ".join(strict.reasons))
+                        result = dict(
+                            status="failed",
+                            seconds=time.perf_counter() - t0,
+                            reason="strict_validation_failed",
+                        )
+                    logf.write_text("\n".join(lines))
+    except _UnsafeProcessTermination as exc:
+        unsafe_cleanup = True
+        reason = (
+            f"MANUAL RECOVERY REQUIRED: unverified process cleanup "
+            f"for worker PID {exc.worker_pid}: {exc.reason}"
+        )
+        safe_lifecycle(
+            "RUNNING",
+            reason,
+            process_id=exc.worker_pid,
+        )
+        try:
+            logf.write_text(reason + "\n" + traceback.format_exc())
+        except Exception as log_exc:
+            cleanup_failures.append(
+                f"log_write_failed:{type(log_exc).__name__}:{log_exc}"
+            )
+        result = dict(
+            status="unsafe_cleanup",
+            seconds=time.perf_counter() - t0,
+            reason=reason,
+        )
+    except _PilotTimeout as exc:
+        reason = f"{exc}\nworker_pid={exc.worker_pid}"
+        if not effective_synthetic:
+            safe_lifecycle(
+                "TIMEOUT", reason, process_id=exc.worker_pid or os.getpid(),
+            )
+        logf.write_text(traceback.format_exc())
+        result = dict(
+            status="timeout",
+            seconds=time.perf_counter() - t0,
+            reason=reason,
+        )
+    except KeyboardInterrupt:
+        reason = "Execution interrupted"
+        if not effective_synthetic:
+            safe_lifecycle("INTERRUPTED", reason)
+        logf.write_text(reason)
+        result = dict(status="interrupted", seconds=time.perf_counter() - t0)
+    except Exception as exc:
         tb = traceback.format_exc()
-        logf.write_text(tb)
-        failure = {"dataset": ds, "repeat": rep, "fold": fold, "pipeline": pipeline,
-                   "status": "failed", "complete": False,
-                   "error": tb}
-        tmp = out_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(failure, default=_np))
-        os.replace(tmp, out_path)
-        return dict(status="failed", seconds=time.perf_counter() - t0)
+        if not effective_synthetic:
+            safe_lifecycle("FAILED", tb)
+        try:
+            logf.write_text(tb)
+        except Exception as log_exc:
+            cleanup_failures.append(
+                f"log_write_failed:{type(log_exc).__name__}:{log_exc}"
+            )
+        result = dict(
+            status="failed",
+            seconds=time.perf_counter() - t0,
+            reason=str(exc),
+        )
+    finally:
+        heartbeat_stopped = stop_heartbeat()
+        if not heartbeat_stopped:
+            unsafe_cleanup = True
+            heartbeat_reason = (
+                "MANUAL RECOVERY REQUIRED: heartbeat thread could not be "
+                "stopped safely before lock release"
+            )
+            cleanup_failures.append(
+                "heartbeat_lifecycle_writer_still_active"
+            )
+            safe_lifecycle(
+                terminal_lifecycle_state or "RUNNING",
+                heartbeat_reason,
+            )
+            if result.get("status") not in {"unsafe_cleanup", "timeout"}:
+                result["status"] = "unsafe_cleanup"
+                result["reason"] = (
+                    str(result.get("reason", "execution failed"))
+                    + "; " + heartbeat_reason
+                )
+        if not unsafe_cleanup:
+            try:
+                released, release_reason = lock.release()
+                if not released:
+                    cleanup_failures.append(f"lock_release_failed:{release_reason}")
+            except BaseException as exc:
+                cleanup_failures.append(
+                    f"lock_release_exception:{type(exc).__name__}:{exc}"
+                )
+        else:
+            cleanup_failures.append(
+                "lock_retained:manual_recovery_required"
+            )
+        if cleanup_failures:
+            result["cleanup_failures"] = list(cleanup_failures)
+            try:
+                existing_log = logf.read_text(encoding="utf-8") if logf.exists() else ""
+                logf.write_text(
+                    (existing_log + "\n" if existing_log else "")
+                    + "Cleanup failures:\n"
+                    + "\n".join(cleanup_failures),
+                    encoding="utf-8",
+                )
+            except Exception:
+                pass
+    result["seconds"] = time.perf_counter() - t0
+    return result
 
 
 def _atomic_json(path: Path, value):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(json.dumps(value, indent=2, default=_np))
-    os.replace(tmp, path)
+    atomic_json(path, value)
 
 
 class _PilotTimeout(Exception):
-    def __init__(self, elapsed_s: float, max_minutes: float):
+    def __init__(self, elapsed_s: float, max_minutes: float, worker_pid=None):
         super().__init__(
             f"Production pilot exceeded the configured {max_minutes:g}-minute timeout")
         self.elapsed_s = float(elapsed_s)
         self.max_minutes = float(max_minutes)
+        self.worker_pid = worker_pid
+
+
+class _UnsafeProcessTermination(RuntimeError):
+    """Raised when worker or descendant process cleanup cannot be verified."""
+    def __init__(self, worker_pid, reason):
+        super().__init__(
+            f"Unsafe process cleanup for worker PID {worker_pid}: {reason}")
+        self.worker_pid = worker_pid
+        self.reason = reason
 
 
 def validate_max_minutes(value):
@@ -158,35 +476,580 @@ def validate_max_minutes(value):
 def _terminate_process_tree(pid: int):
     try:
         import psutil
-        process = psutil.Process(pid)
-        children = process.children(recursive=True)
-        process.terminate()
-        process.wait(timeout=2.0)
-        for child in reversed(children):
-            if child.is_running():
-                child.terminate()
-        gone, alive = psutil.wait_procs(children, timeout=2.0)
-        for child in alive:
-            child.kill()
-        if process.is_running():
-            process.kill()
-        return
+        try:
+            process = psutil.Process(pid)
+        except psutil.NoSuchProcess:
+            raise RuntimeError(
+                f"Unable to verify process-tree termination: worker PID {pid} "
+                "disappeared before descendant completeness could be established")
+        except psutil.AccessDenied as exc:
+            if os.name == "nt":
+                psutil_error = exc
+                process = None
+            else:
+                raise RuntimeError(
+                    f"Unable to safely terminate process tree for PID {pid}: psutil access denied") from exc
+        except Exception as exc:
+            if os.name == "nt":
+                psutil_error = exc
+                process = None
+            else:
+                raise RuntimeError(
+                    f"Unable to safely terminate process tree for PID {pid}: psutil inspection failed") from exc
+        else:
+            psutil_error = None
+
+        if process is None:
+            pass
+        else:
+            try:
+                children = process.children(recursive=True)
+            except psutil.NoSuchProcess:
+                raise RuntimeError(
+                    f"Unable to verify process-tree termination: worker PID {pid} "
+                    "disappeared during descendant enumeration")
+            except psutil.AccessDenied as exc:
+                psutil_error = exc
+            except Exception as exc:
+                psutil_error = exc
+            else:
+                psutil_error = None
+
+        if psutil_error is not None:
+            if os.name == "nt":
+                psutil_error = None
+                # Fall through to native verification below.
+            else:
+                raise RuntimeError(
+                    f"Unable to safely terminate process tree for PID {pid}: psutil inspection failed"
+                ) from psutil_error
+
+        if psutil_error is None and "children" in locals():
+            for child in reversed(children):
+                try:
+                    child.terminate()
+                except psutil.NoSuchProcess:
+                    continue
+                except psutil.AccessDenied as exc:
+                    raise RuntimeError(
+                        f"psutil cannot terminate child process {child.pid}: access denied") from exc
+                except Exception as exc:
+                    raise RuntimeError(
+                        f"psutil could not terminate child process {child.pid}") from exc
+            gone, alive = psutil.wait_procs(children, timeout=2.0)
+            if alive:
+                for child in alive:
+                    try:
+                        child.kill()
+                    except psutil.NoSuchProcess:
+                        continue
+                    except psutil.AccessDenied as exc:
+                        raise RuntimeError(
+                            f"psutil cannot kill child process {child.pid}: access denied") from exc
+                    except Exception as exc:
+                        raise RuntimeError(
+                            f"psutil could not kill child process {child.pid}") from exc
+                gone, alive = psutil.wait_procs(alive, timeout=2.0)
+            if alive:
+                raise RuntimeError(
+                    f"Unable to verify psutil termination for descendant PIDs: "
+                    f"{[getattr(child, 'pid', '?') for child in alive]}")
+
+            try:
+                process.terminate()
+            except psutil.NoSuchProcess:
+                process_gone = True
+            except psutil.AccessDenied as exc:
+                raise RuntimeError(
+                    f"psutil cannot terminate worker process {pid}: access denied") from exc
+            except Exception as exc:
+                raise RuntimeError(
+                    f"psutil could not terminate worker process {pid}") from exc
+            else:
+                process_gone = False
+
+            if not process_gone:
+                try:
+                    process.wait(timeout=2.0)
+                except psutil.TimeoutExpired:
+                    try:
+                        process.kill()
+                        process.wait(timeout=2.0)
+                    except psutil.NoSuchProcess:
+                        process_gone = True
+                    except psutil.AccessDenied as exc:
+                        raise RuntimeError(
+                            f"psutil cannot kill worker process {pid}: access denied") from exc
+                    except psutil.TimeoutExpired as exc:
+                        raise RuntimeError(
+                            f"Unable to verify psutil worker termination for PID {pid}") from exc
+                except psutil.NoSuchProcess:
+                    process_gone = True
+                except psutil.AccessDenied as exc:
+                    raise RuntimeError(
+                        f"psutil cannot inspect worker process {pid}: access denied") from exc
+
+            if not process_gone:
+                try:
+                    if process.is_running() and process.status() != psutil.STATUS_ZOMBIE:
+                        raise RuntimeError(
+                            f"Unable to verify psutil worker termination for PID {pid}")
+                except psutil.NoSuchProcess:
+                    process_gone = True
+                except psutil.AccessDenied as exc:
+                    raise RuntimeError(
+                        f"psutil cannot verify worker process {pid}: access denied") from exc
+            return
     except ImportError:
         pass
-    except Exception:
-        pass
+    except RuntimeError:
+        raise
 
     if os.name == "nt":
         import ctypes
         import ctypes.wintypes
         PROCESS_TERMINATE = 0x0001
-        handle = ctypes.windll.kernel32.OpenProcess(
-            PROCESS_TERMINATE, False, int(pid))
-        if handle:
-            ctypes.windll.kernel32.TerminateProcess(handle, 1)
-            ctypes.windll.kernel32.CloseHandle(handle)
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        SYNCHRONIZE = 0x00100000
+        STILL_ACTIVE = 259
+        ERROR_ACCESS_DENIED = 5
+        ERROR_INVALID_PARAMETER = 87
+        ERROR_NOT_FOUND = 1168
+        ERROR_NO_MORE_FILES = 18
+        TH32CS_SNAPPROCESS = 0x00000002
+        PROCESS_ALL_ACCESS = 0x001F0FFF
+
+        class ProcessEntry32(ctypes.Structure):
+            _fields_ = [
+                ("dwSize", ctypes.wintypes.DWORD),
+                ("cntUsage", ctypes.wintypes.DWORD),
+                ("th32ProcessID", ctypes.wintypes.DWORD),
+                ("th32DefaultHeapID", ctypes.POINTER(ctypes.c_ulong)),
+                ("th32ModuleID", ctypes.wintypes.DWORD),
+                ("cntThreads", ctypes.wintypes.DWORD),
+                ("th32ParentProcessID", ctypes.wintypes.DWORD),
+                ("pcPriClassBase", ctypes.c_long),
+                ("dwFlags", ctypes.wintypes.DWORD),
+                ("szExeFile", ctypes.c_wchar * 260),
+            ]
+
+        kernel32 = ctypes.windll.kernel32
+        try:
+            kernel32.Process32FirstW.argtypes = [
+                ctypes.c_void_p, ctypes.POINTER(ProcessEntry32)
+            ]
+            kernel32.Process32FirstW.restype = ctypes.c_int
+            kernel32.Process32NextW.argtypes = [
+                ctypes.c_void_p, ctypes.POINTER(ProcessEntry32)
+            ]
+            kernel32.Process32NextW.restype = ctypes.c_int
+            kernel32.OpenProcess.argtypes = [
+                ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong
+            ]
+            kernel32.OpenProcess.restype = ctypes.c_void_p
+            kernel32.TerminateProcess.argtypes = [
+                ctypes.c_void_p, ctypes.c_uint
+            ]
+            kernel32.TerminateProcess.restype = ctypes.c_int
+            kernel32.GetExitCodeProcess.argtypes = [
+                ctypes.c_void_p, ctypes.POINTER(ctypes.wintypes.DWORD)
+            ]
+            kernel32.GetExitCodeProcess.restype = ctypes.c_int
+            kernel32.GetProcessTimes.argtypes = [
+                ctypes.c_void_p, ctypes.POINTER(ctypes.wintypes.FILETIME),
+                ctypes.POINTER(ctypes.wintypes.FILETIME),
+                ctypes.POINTER(ctypes.wintypes.FILETIME),
+                ctypes.POINTER(ctypes.wintypes.FILETIME),
+            ]
+            kernel32.GetProcessTimes.restype = ctypes.c_int
+            kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+            kernel32.CloseHandle.restype = ctypes.c_int
+            kernel32.SetLastError.argtypes = [ctypes.c_ulong]
+            kernel32.SetLastError.restype = None
+            kernel32.GetLastError.argtypes = []
+            kernel32.GetLastError.restype = ctypes.c_ulong
+        except (AttributeError, TypeError):
+            # Deterministic platform mocks may expose plain Python methods.
+            pass
+
+        snapshot = ctypes.windll.kernel32.CreateToolhelp32Snapshot(
+            TH32CS_SNAPPROCESS, 0)
+        if not snapshot or snapshot == ctypes.c_void_p(-1).value:
+            raise RuntimeError(
+                f"Unable to inspect Windows process tree for PID {pid}: process snapshot unavailable")
+        parent_map = {}
+        entry = ProcessEntry32()
+        entry.dwSize = ctypes.sizeof(ProcessEntry32)
+        try:
+            if not kernel32.Process32FirstW(snapshot, ctypes.byref(entry)):
+                kernel32.SetLastError(0)
+                error = kernel32.GetLastError()
+                raise RuntimeError(
+                    f"Unable to inspect Windows process tree for PID {pid}: "
+                    f"snapshot Process32FirstW failed (error={error})")
+            while True:
+                parent_map[entry.th32ProcessID] = entry.th32ParentProcessID
+                kernel32.SetLastError(0)
+                if not kernel32.Process32NextW(snapshot, ctypes.byref(entry)):
+                    error = kernel32.GetLastError()
+                    if error == ERROR_NO_MORE_FILES:
+                        break
+                    raise RuntimeError(
+                        f"Unable to inspect Windows process tree for PID {pid}: "
+                        f"Process32NextW failed (error={error})")
+        finally:
+            kernel32.CloseHandle(snapshot)
+
+        descendant_ids = []
+        frontier = [int(pid)]
+        while frontier:
+            parent_id = frontier.pop()
+            children = [
+                child_id for child_id, parent_id_
+                in parent_map.items() if parent_id_ == parent_id
+            ]
+            for child_id in children:
+                if child_id not in descendant_ids:
+                    descendant_ids.append(child_id)
+                    frontier.append(child_id)
+
+        targets = list(reversed(descendant_ids + [int(pid)]))
+        handles = {}
+        exited_ids = set()
+        creation_times = {}
+        try:
+            for process_id in targets:
+                handle = kernel32.OpenProcess(
+                    PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE,
+                    False,
+                    int(process_id),
+                )
+                if not handle:
+                    error = kernel32.GetLastError()
+                    if error in (ERROR_INVALID_PARAMETER, ERROR_NOT_FOUND):
+                        exited_ids.add(process_id)
+                        continue
+                    if error == ERROR_ACCESS_DENIED:
+                        raise RuntimeError(
+                            f"Unable to terminate Windows process {process_id}: "
+                            "OpenProcess access denied")
+                    raise RuntimeError(
+                        f"Unable to inspect Windows process {process_id}: "
+                        f"OpenProcess returned ambiguous state (error={error})")
+                handles[process_id] = handle
+                creation = (
+                    ctypes.wintypes.FILETIME(),
+                    ctypes.wintypes.FILETIME(),
+                    ctypes.wintypes.FILETIME(),
+                    ctypes.wintypes.FILETIME(),
+                )
+                identity_verified = kernel32.GetProcessTimes(
+                    handle,
+                    ctypes.byref(creation[0]),
+                    ctypes.byref(creation[1]),
+                    ctypes.byref(creation[2]),
+                    ctypes.byref(creation[3]),
+                )
+                if not identity_verified:
+                    error = kernel32.GetLastError()
+                    raise RuntimeError(
+                        f"Unable to verify Windows process identity for PID {process_id}: "
+                        f"GetProcessTimes failed (error={error})")
+                creation_part = creation[0]
+                creation_times[process_id] = (
+                    ((creation_part.dwLowDateTime & 0xFFFFFFFF) |
+                     ((creation_part.dwHighDateTime & 0xFFFFFFFF) << 32))
+                )
+
+            for process_id in targets:
+                if process_id in exited_ids:
+                    continue
+                handle = handles[process_id]
+                terminated = kernel32.TerminateProcess(handle, 1)
+                if not terminated:
+                    error = kernel32.GetLastError()
+                    raise RuntimeError(
+                        f"TerminateProcess failed for Windows PID {process_id} "
+                        f"(error={error})")
+
+            end = time.perf_counter() + 3.0
+            remaining = [
+                process_id for process_id in targets
+                if process_id not in exited_ids
+            ]
+        except BaseException:
+            for handle in handles.values():
+                try:
+                    kernel32.CloseHandle(handle)
+                except Exception:
+                    pass
+            raise
+
+        while remaining and time.perf_counter() < end:
+            still_running = []
+            for process_id in remaining:
+                handle = handles[process_id]
+                current_creation = (
+                    ctypes.wintypes.FILETIME(),
+                    ctypes.wintypes.FILETIME(),
+                    ctypes.wintypes.FILETIME(),
+                    ctypes.wintypes.FILETIME(),
+                )
+                identity_verified = kernel32.GetProcessTimes(
+                    handle,
+                    ctypes.byref(current_creation[0]),
+                    ctypes.byref(current_creation[1]),
+                    ctypes.byref(current_creation[2]),
+                    ctypes.byref(current_creation[3]),
+                )
+                if not identity_verified:
+                    error = kernel32.GetLastError()
+                    for retained_handle in handles.values():
+                        try:
+                            kernel32.CloseHandle(retained_handle)
+                        except Exception:
+                            pass
+                    raise RuntimeError(
+                        f"Unable to verify Windows process identity for PID {process_id}: "
+                        f"GetProcessTimes failed (error={error})")
+                current_creation_part = current_creation[0]
+                current_values = (
+                    ((current_creation_part.dwLowDateTime & 0xFFFFFFFF) |
+                     ((current_creation_part.dwHighDateTime & 0xFFFFFFFF) << 32))
+                )
+                if current_values != creation_times[process_id]:
+                    for retained_handle in handles.values():
+                        try:
+                            kernel32.CloseHandle(retained_handle)
+                        except Exception:
+                            pass
+                    raise RuntimeError(
+                        f"Unable to verify Windows process identity for PID {process_id}: "
+                        "process identity changed while retained handle was held")
+                exit_code = ctypes.wintypes.DWORD()
+                exited = kernel32.GetExitCodeProcess(
+                    handle, ctypes.byref(exit_code))
+                if not exited:
+                    error = kernel32.GetLastError()
+                    for retained_handle in handles.values():
+                        try:
+                            kernel32.CloseHandle(retained_handle)
+                        except Exception:
+                            pass
+                    raise RuntimeError(
+                        f"Unable to verify Windows process {process_id}: GetExitCodeProcess failed "
+                        f"(error={error})")
+                if exit_code.value == STILL_ACTIVE:
+                    still_running.append(process_id)
+            remaining = still_running
+            if remaining:
+                time.sleep(0.05)
+        for handle in handles.values():
+            try:
+                kernel32.CloseHandle(handle)
+            except Exception:
+                pass
+        if remaining:
+            raise RuntimeError(
+                f"Unable to verify Windows process termination for PIDs: {remaining}")
     else:
-        os.kill(pid, 9)
+        import signal
+
+        proc_root = Path("/proc")
+        if not proc_root.is_dir():
+            raise RuntimeError(
+                f"Unable to verify POSIX process termination for PID {pid}: /proc unavailable")
+
+        def _proc_stat(process_id):
+            stat_path = proc_root / str(process_id) / "stat"
+            try:
+                stat = stat_path.read_text(encoding="utf-8")
+            except FileNotFoundError:
+                return None
+            except (PermissionError, OSError) as exc:
+                raise RuntimeError(
+                    f"Unable to inspect POSIX process identity for PID {process_id}: "
+                    f"{type(exc).__name__}") from exc
+            close = stat.rfind(")")
+            if close < 0:
+                raise RuntimeError(
+                    f"Unable to inspect POSIX process identity for PID {process_id}: malformed stat")
+            fields = stat[close + 2:].split()
+            if len(fields) < 20:
+                raise RuntimeError(
+                    f"Unable to inspect POSIX process identity for PID {process_id}: incomplete stat")
+            state = fields[0]
+            start_time = fields[19]
+            return state, start_time
+
+        def _proc_state(process_id):
+            stat = _proc_stat(process_id)
+            if stat is None:
+                return "exited"
+            state = stat[0]
+            if state == "Z":
+                return "exited"
+            if state in {"R", "S", "D", "T", "t", "W", "I"}:
+                return "alive"
+            return f"ambiguous:unknown_state_{state}"
+
+        def _children(process_id):
+            task_root = proc_root / str(process_id) / "task"
+            try:
+                tasks = list(task_root.iterdir())
+            except FileNotFoundError:
+                if _proc_state(process_id) == "exited":
+                    return []
+                raise RuntimeError(
+                    f"Unable to enumerate POSIX descendants for PID {process_id}: task directory unavailable")
+            except (PermissionError, OSError) as exc:
+                raise RuntimeError(
+                    f"Unable to enumerate POSIX descendants for PID {process_id}: "
+                    f"{type(exc).__name__}") from exc
+
+            children = []
+            for task in tasks:
+                children_path = task / "children"
+                try:
+                    text = children_path.read_text(encoding="utf-8").strip()
+                except FileNotFoundError:
+                    continue
+                except (PermissionError, OSError) as exc:
+                    raise RuntimeError(
+                        f"Unable to enumerate POSIX descendants for PID {process_id}: "
+                        f"{type(exc).__name__}") from exc
+                if not text:
+                    continue
+                try:
+                    for value in text.split():
+                        child = int(value)
+                        if child not in children:
+                            children.append(child)
+                except ValueError as exc:
+                    raise RuntimeError(
+                        f"Unable to enumerate POSIX descendants for PID {process_id}: "
+                        "malformed children data") from exc
+            return children
+
+        def _snapshot_tree(root_pid):
+            state = _proc_state(root_pid)
+            if state == "exited":
+                raise RuntimeError(
+                    f"Worker PID {root_pid} exited while process-tree completeness could not be established")
+            if state.startswith("ambiguous"):
+                raise RuntimeError(
+                    f"Unable to verify POSIX process state for PID {root_pid}: {state}")
+
+            identities = {}
+            root_stat = _proc_stat(root_pid)
+            if root_stat is None:
+                raise RuntimeError(
+                    f"Unable to verify POSIX process identity for worker PID {root_pid}")
+            identities[root_pid] = root_stat
+
+            descendants = []
+            visited = set()
+            frontier = [root_pid]
+            while frontier:
+                process_id = frontier.pop()
+                if process_id in visited:
+                    continue
+                visited.add(process_id)
+                for child in _children(process_id):
+                    if child not in descendants:
+                        descendants.append(child)
+                    if child not in visited:
+                        frontier.append(child)
+                    child_stat = _proc_stat(child)
+                    if child_stat is not None:
+                        identities[child] = child_stat
+
+            return descendants, identities
+
+        descendants, identities = _snapshot_tree(pid)
+        descendants_again, identities_again = _snapshot_tree(pid)
+
+        known = set(descendants + [pid])
+        known.update(descendants_again)
+        identities.update(identities_again)
+
+        def _terminate_pid(process_id):
+            current_stat = _proc_stat(process_id)
+            if current_stat is None:
+                return
+            if current_stat[0] == "Z":
+                return
+            expected = identities.get(process_id)
+            if expected is None or current_stat != expected:
+                raise RuntimeError(
+                    f"POSIX PID identity mismatch or reuse detected for PID {process_id}")
+            try:
+                kill_signal = getattr(signal, "SIGKILL", getattr(signal, "SIGTERM", 15))
+                os.kill(process_id, kill_signal)
+            except ProcessLookupError:
+                return
+            except (PermissionError, OSError) as exc:
+                raise RuntimeError(
+                    f"Unable to terminate POSIX PID {process_id}: {exc}") from exc
+
+        for process_id in [pid] + list(reversed(descendants)):
+            _terminate_pid(process_id)
+
+        end = time.perf_counter() + 3.0
+        while time.perf_counter() < end:
+            try:
+                refreshed_descendants, refreshed_identites = _snapshot_tree(pid)
+            except RuntimeError as exc:
+                if "exited while" in str(exc):
+                    worker_stat = _proc_stat(pid)
+                    if worker_stat is not None and worker_stat[0] == "Z":
+                        refreshed_descendants = list(known - {pid})
+                        refreshed_identites = identities
+                    else:
+                        # The worker exiting may orphan descendants; never infer completeness.
+                        raise RuntimeError(
+                            f"Unable to establish POSIX process-tree completeness after "
+                            f"worker PID {pid} exited") from exc
+
+            new_ids = set(refreshed_descendants + [pid]) - known
+            if new_ids:
+                known.update(new_ids)
+                for process_id, process_identity in refreshed_identites.items():
+                    if process_id not in identities:
+                        identities[process_id] = process_identity
+                for process_id in reversed(sorted(new_ids)):
+                    _terminate_pid(process_id)
+
+            ambiguous = []
+            alive = []
+            for process_id in sorted(known):
+                try:
+                    stat = _proc_stat(process_id)
+                except RuntimeError as exc:
+                    ambiguous.append((process_id, str(exc)))
+                    continue
+                if stat is None:
+                    continue
+                expected = identities.get(process_id)
+                if expected is not None and stat[1] != expected[1]:
+                    raise RuntimeError(
+                        f"POSIX PID identity mismatch or reuse detected for PID {process_id}")
+                if stat[0] == "Z":
+                    continue
+                if stat[0] in {"R", "S", "D", "T", "t", "W", "I"}:
+                    alive.append(process_id)
+                else:
+                    ambiguous.append((process_id, f"unknown_state_{stat[0]}"))
+            if ambiguous:
+                raise RuntimeError(
+                    f"Unable to verify POSIX process state for PIDs "
+                    f"{[item[0] for item in ambiguous]}")
+            if not alive:
+                return
+            time.sleep(0.05)
+
+        raise RuntimeError(
+            f"Unable to verify POSIX process termination for PIDs: {alive}")
 
 
 def _protocol_worker(ds, X, y, ft, repeat, fold, tr, te, cfg, result_queue):
@@ -207,28 +1070,48 @@ def _protocol_worker(ds, X, y, ft, repeat, fold, tr, te, cfg, result_queue):
 
 
 def _run_protocol_with_timeout(ds, X, y, ft, repeat, fold, tr, te, cfg,
-                               max_minutes, progress=None):
+                               max_minutes, progress=None, worker_target=None):
     max_seconds = validate_max_minutes(max_minutes) * 60.0
     context = multiprocessing.get_context("spawn")
     result_queue = context.Queue()
     process = context.Process(
-        target=_protocol_worker,
+        target=worker_target or _protocol_worker,
         args=(ds, X, y, ft, repeat, fold, tr, te, dict(cfg), result_queue),
     )
-    started = time.perf_counter()
     process.start()
+    started = time.perf_counter()
     result = None
     error = None
 
     while process.is_alive():
         elapsed = time.perf_counter() - started
         if elapsed >= max_seconds:
-            _terminate_process_tree(process.pid)
-            process.join(timeout=2.0)
-            if process.is_alive():
-                process.kill()
+            try:
+                _terminate_process_tree(process.pid)
                 process.join(timeout=2.0)
-            raise _PilotTimeout(elapsed, max_minutes)
+                if process.is_alive():
+                    try:
+                        process.kill()
+                    except BaseException as kill_exc:
+                        raise _UnsafeProcessTermination(
+                            process.pid,
+                            f"worker remained alive and kill fallback failed: "
+                            f"{type(kill_exc).__name__}: {kill_exc}",
+                        ) from kill_exc
+                    process.join(timeout=2.0)
+                if process.is_alive():
+                    raise _UnsafeProcessTermination(
+                        process.pid,
+                        "worker remained alive after verified termination and kill fallback",
+                    )
+            except _UnsafeProcessTermination:
+                raise
+            except BaseException as exc:
+                raise _UnsafeProcessTermination(
+                    process.pid,
+                    f"process-tree termination raised {type(exc).__name__}: {exc}",
+                ) from exc
+            raise _PilotTimeout(elapsed, max_minutes, worker_pid=process.pid)
         try:
             message = result_queue.get(timeout=0.05)
             if message[0] == "log" and progress is not None:
@@ -255,7 +1138,7 @@ def _run_protocol_with_timeout(ds, X, y, ft, repeat, fold, tr, te, cfg,
 
     elapsed = time.perf_counter() - started
     if elapsed >= max_seconds:
-        raise _PilotTimeout(elapsed, max_minutes)
+        raise _PilotTimeout(elapsed, max_minutes, worker_pid=process.pid)
     if error is not None:
         raise RuntimeError(error["error"] + "\n" + error["traceback"])
     if result is None:
@@ -397,6 +1280,48 @@ def validate_pilot_output(output: Path):
     return output
 
 
+def _validate_isolated_pilot_result(path: Path, ds: str, repeat: int,
+                                    fold: int, alpha: float):
+    return validate_strict_unit(
+        path,
+        ("primary", ds, repeat, fold, alpha),
+        manifest_path=ROOT / "experiments" / "expected_unit_manifest.csv",
+        repository_root=ROOT,
+    )
+
+
+def add_isolated_pilot_provenance(result: dict, ds: str, repeat: int,
+                                  fold: int, alpha: float,
+                                  repository_root: Path = None) -> dict:
+    """Add authoritative provenance without changing the scientific payload."""
+    root = ROOT if repository_root is None else Path(repository_root)
+    seed_information = result.get("runtime_instrumentation", {}).get(
+        "seed_information", {}
+    )
+    try:
+        inner_seed = seed_information["inner_seed"]
+        mi_seed = seed_information["mi_seed"]
+    except KeyError as exc:
+        raise ValueError(
+            f"Isolated pilot seed evidence is missing: {exc.args[0]}"
+        ) from exc
+
+    result.update(
+        dataset_provenance=dataset_provenance(ds, root),
+        config_fingerprint=configuration_fingerprint(),
+        seed_provenance=build_seed_provenance(
+            "primary",
+            ds,
+            repeat,
+            fold,
+            alpha,
+            inner_seed,
+            mi_seed,
+        ),
+    )
+    return result
+
+
 def run_production_pilot(ds, repeat, fold, alpha, cfg, P, output: Path,
                          max_minutes=110.0):
     max_minutes = validate_max_minutes(max_minutes)
@@ -415,20 +1340,35 @@ def run_production_pilot(ds, repeat, fold, alpha, cfg, P, output: Path,
     log_dir.mkdir(exist_ok=True)
     progress_path = output / "progress.jsonl"
     rss_path = output / "rss_samples.jsonl"
+    diagnostics_path = output / "runtime_diagnostics.json"
     report_path = output / "PILOT_REPORT.json"
     progress_path.touch(exist_ok=True)
     rss_path.touch(exist_ok=True)
     cfg_hash = hashlib.sha256(json.dumps(cfg, sort_keys=True).encode()).hexdigest()
+    dataset_path = ROOT / "data" / "raw" / "Diabetes" / "diabetes_data_upload.csv"
+    dataset_hash = _sha256_file(dataset_path)
+    production_config_hash = _sha256_file(ROOT / "configs" / "protocol_config.yaml")
+    executable_hash = _sha256_file(Path(sys.executable))
 
     pilot_config = {
         "pilot": True,
         "isolated": True,
         "dataset": ds,
+        "dataset_hash": dataset_hash,
+        "executable": sys.executable,
+        "executable_hash": executable_hash,
         "repeat": repeat,
         "fold": fold,
         "alpha": alpha,
         "config": cfg,
         "config_hash": cfg_hash,
+        "production_config_hash": production_config_hash,
+        "seed_information": {
+            "global_seed": P["global_seed"],
+            "outer_seed": P["validation"]["outer_seed"],
+            "inner_splits": P["validation"]["inner_splits"],
+            "fitness_splits": P["validation"]["fitness_splits"],
+        },
     }
     _atomic_json(output / "pilot_config.json", pilot_config)
 
@@ -445,6 +1385,11 @@ def run_production_pilot(ds, repeat, fold, alpha, cfg, P, output: Path,
         "progress_file": str(progress_path),
         "rss_file": str(rss_path),
         "config_hash": cfg_hash,
+        "production_config_hash": production_config_hash,
+        "dataset_hash": dataset_hash,
+        "executable": sys.executable,
+        "executable_hash": executable_hash,
+        "seed_information": pilot_config["seed_information"],
         "started_at": dt.datetime.now().isoformat(timespec="seconds"),
     }
     _atomic_json(report_path, report)
@@ -507,7 +1452,15 @@ def run_production_pilot(ds, repeat, fold, alpha, cfg, P, output: Path,
         fold_started = time.perf_counter()
         result, fold_runtime = _run_protocol_with_timeout(
             ds, X, y, ft, repeat, fold, tr, te,
-            dict(cfg, alpha_primary=alpha), max_minutes, progress=progress)
+            dict(
+                cfg,
+                alpha_primary=alpha,
+                runtime_context={
+                    "production_config_hash": production_config_hash,
+                    "dataset_hash": dataset_hash,
+                    "diagnostics_path": str(diagnostics_path),
+                }),
+            max_minutes, progress=progress)
         result["fold_runtime_s"] = fold_runtime
         result.update(
             experiment="primary",
@@ -515,15 +1468,54 @@ def run_production_pilot(ds, repeat, fold, alpha, cfg, P, output: Path,
             config=dict(cfg, alpha_primary=alpha),
             finished_at=dt.datetime.now().isoformat(timespec="seconds"),
         )
+        add_isolated_pilot_provenance(
+            result,
+            ds,
+            repeat,
+            fold,
+            alpha,
+        )
         monitor.stop()
         runtime = time.perf_counter() - started
         _atomic_json(result_path, result)
+        strict_validation = _validate_isolated_pilot_result(
+            result_path, ds, repeat, fold, alpha,
+        )
+        if not strict_validation.valid:
+            reason = "; ".join(strict_validation.reasons)
+            report.update(
+                status="VALIDATION_FAILED",
+                complete=False,
+                runtime_s=runtime,
+                fold_runtime_s=fold_runtime,
+                peak_rss_mb=monitor.peak_rss_mb,
+                worker_pid=result.get("runtime_instrumentation", {}).get("worker", {}).get("pid"),
+                strict_validation=strict_validation.as_dict(),
+                error=f"Strict isolated pilot result validation failed: {reason}",
+                finished_at=dt.datetime.now().isoformat(timespec="seconds"),
+            )
+            _atomic_json(report_path, report)
+            failed_result = dict(result)
+            failed_result.update(
+                status="failed",
+                complete=False,
+                error=report["error"],
+                strict_validation=strict_validation.as_dict(),
+            )
+            _atomic_json(result_path, failed_result)
+            return dict(
+                status="validation_failed",
+                seconds=runtime,
+                out=result_path,
+                reasons=strict_validation.reasons,
+            )
         report.update(
             status="COMPLETE",
             complete=True,
             runtime_s=runtime,
             fold_runtime_s=fold_runtime,
             peak_rss_mb=monitor.peak_rss_mb,
+            worker_pid=result.get("runtime_instrumentation", {}).get("worker", {}).get("pid"),
             finished_at=dt.datetime.now().isoformat(timespec="seconds"),
         )
         _atomic_json(report_path, report)
@@ -537,6 +1529,13 @@ def run_production_pilot(ds, repeat, fold, alpha, cfg, P, output: Path,
     except _PilotTimeout as exc:
         monitor.stop()
         runtime = time.perf_counter() - started
+        durable_diagnostics = None
+        if diagnostics_path.exists():
+            try:
+                durable_diagnostics = json.loads(
+                    diagnostics_path.read_text(encoding="utf-8"))
+            except Exception:
+                durable_diagnostics = None
         report.update(
             status="TIMEOUT",
             complete=False,
@@ -545,6 +1544,9 @@ def run_production_pilot(ds, repeat, fold, alpha, cfg, P, output: Path,
             max_minutes=exc.max_minutes,
             fold_runtime_s=exc.elapsed_s,
             peak_rss_mb=monitor.peak_rss_mb,
+            worker_pid=exc.worker_pid,
+            diagnostic_counter_file=str(diagnostics_path),
+            durable_diagnostics=durable_diagnostics,
             error=str(exc),
             finished_at=dt.datetime.now().isoformat(timespec="seconds"),
         )
@@ -555,6 +1557,12 @@ def run_production_pilot(ds, repeat, fold, alpha, cfg, P, output: Path,
             "complete": False, "error": str(exc),
             "elapsed_s": exc.elapsed_s,
             "max_minutes": exc.max_minutes,
+            "worker_pid": exc.worker_pid,
+            "executable_hash": executable_hash,
+            "production_config_hash": production_config_hash,
+            "dataset_hash": dataset_hash,
+            "diagnostic_counter_file": str(diagnostics_path),
+            "durable_diagnostics": durable_diagnostics,
         }
         _atomic_json(result_path, failure)
         (log_dir / f"primary_{ds}_r{repeat}_f{fold}.log").write_text(
@@ -587,13 +1595,251 @@ def run_production_pilot(ds, repeat, fold, alpha, cfg, P, output: Path,
         return dict(status=status.lower(), seconds=runtime, out=result_path)
 
 
+def _probe_unit_lock_kernel(lock_file: Path) -> tuple[str, str | None]:
+    if not lock_file.exists():
+        return "absent", None
+    if os.name == "nt":
+        import ctypes
+        import ctypes.wintypes
+        kernel32 = ctypes.windll.kernel32
+        GENERIC_READ = 0x80000000
+        GENERIC_WRITE = 0x40000000
+        OPEN_EXISTING = 3
+        INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
+        kernel32.CreateFileW.argtypes = [
+            ctypes.c_wchar_p, ctypes.c_ulong, ctypes.c_ulong,
+            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong, ctypes.c_void_p
+        ]
+        kernel32.CreateFileW.restype = ctypes.c_void_p
+        kernel32.SetLastError(0)
+        handle = kernel32.CreateFileW(
+            str(lock_file),
+            GENERIC_READ | GENERIC_WRITE,
+            0,
+            None,
+            OPEN_EXISTING,
+            0,
+            None,
+        )
+        if isinstance(handle, ctypes.c_void_p):
+            handle = handle.value
+        if not handle or handle == INVALID_HANDLE_VALUE:
+            error = ctypes.get_last_error()
+            if error == 32:  # ERROR_SHARING_VIOLATION
+                return "held", "windows_lock_held_sharing_violation"
+            return "held", f"windows_lock_probe_held_or_denied_{error}"
+
+        class OVERLAPPED(ctypes.Structure):
+            _fields_ = [
+                ("Internal", ctypes.c_void_p),
+                ("InternalHigh", ctypes.c_void_p),
+                ("Offset", ctypes.c_ulong),
+                ("OffsetHigh", ctypes.c_ulong),
+                ("hEvent", ctypes.c_void_p),
+            ]
+        overlapped = OVERLAPPED()
+        kernel32.LockFileEx.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong,
+            ctypes.c_ulong, ctypes.c_ulong, ctypes.c_void_p
+        ]
+        kernel32.LockFileEx.restype = ctypes.c_int
+        kernel32.UnlockFileEx.argtypes = [
+            ctypes.c_void_p, ctypes.c_ulong, ctypes.c_ulong,
+            ctypes.c_ulong, ctypes.c_void_p
+        ]
+        kernel32.UnlockFileEx.restype = ctypes.c_int
+        kernel32.CloseHandle.argtypes = [ctypes.c_void_p]
+        kernel32.CloseHandle.restype = ctypes.c_int
+        locked = kernel32.LockFileEx(
+            handle, 0x00000002, 0, 1, 0, ctypes.byref(overlapped)
+        )
+        if not locked:
+            error = ctypes.get_last_error()
+            kernel32.CloseHandle(handle)
+            return "held", f"windows_lock_held_{error}"
+        kernel32.UnlockFileEx(handle, 0, 1, 0, ctypes.byref(overlapped))
+        kernel32.CloseHandle(handle)
+        return "free", None
+
+    try:
+        import fcntl
+        fd = os.open(str(lock_file), os.O_RDWR)
+    except PermissionError as exc:
+        return "manual_recovery", f"flock_probe_permission_{type(exc).__name__}"
+    except Exception as exc:
+        return "manual_recovery", f"flock_probe_error_{type(exc).__name__}"
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return "held", "flock_held"
+    except Exception as exc:
+        os.close(fd)
+        return "manual_recovery", f"flock_probe_error_{type(exc).__name__}"
+    try:
+        fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
+    return "free", None
+
+
+def _valid_released_lock_record(record: dict, identity: tuple) -> bool:
+    if not isinstance(record, dict):
+        return False
+    owner_pid = record.get("owner_pid")
+    attempt_identity = record.get("attempt_identity")
+    acquired_at = record.get("acquired_at")
+    released_at = record.get("released_at")
+    return (
+        record.get("released") is True
+        and strict_identity_matches(record.get("unit_identity"), identity)
+        and isinstance(owner_pid, int)
+        and not isinstance(owner_pid, bool)
+        and owner_pid > 0
+        and isinstance(attempt_identity, str)
+        and bool(attempt_identity)
+        and isinstance(acquired_at, str)
+        and bool(acquired_at)
+        and isinstance(released_at, str)
+        and bool(released_at)
+    )
+
+
+def reconcile_canonical_units(results_root: Path, manifest_path: Path,
+                              lifecycle_root: Path, lock_root: Path) -> dict:
+    from src.reporting.analyze import validate_expected_unit_manifest
+
+    manifest = validate_expected_unit_manifest(Path(manifest_path))
+    rows = []
+    for row in manifest.itertuples(index=False):
+        identity = identity_tuple(
+            row.experiment, row.dataset, row.repeat, row.fold, row.alpha,
+        )
+        suffix = "" if identity[0] == "primary" else f"_a{int(round(identity[4] * 100)):03d}"
+        result_path = (Path(results_root) / identity[0] / identity[1]
+                       / f"r{identity[2]}_f{identity[3]}{suffix}.json")
+        validation = validate_strict_unit(
+            result_path, identity,
+            manifest_path=manifest_path,
+            results_root=results_root,
+            repository_root=ROOT,
+        )
+        if validation.valid:
+            status = "completed_valid_skip"
+            action = "skip"
+        elif not result_path.exists():
+            status = "missing_retryable"
+            action = "retry"
+        else:
+            status = "invalid_retryable"
+            action = "retry_after_lock_recovery"
+
+        slug = (f"{identity[0]}__{identity[1]}__r{identity[2]}__f{identity[3]}"
+                f"__a{int(round(identity[4] * 100)):03d}")
+        lifecycle_file = Path(lifecycle_root) / f"{slug}.json"
+        lifecycle = read_json(lifecycle_file) if lifecycle_file.exists() else None
+        lifecycle_status = "missing"
+        if isinstance(lifecycle, dict):
+            lifecycle_status = lifecycle.get("state", "unknown")
+            if lifecycle_status == "RUNNING":
+                owner_status, alive = process_alive(lifecycle.get("process_id"))
+                if alive:
+                    action = "manual_recovery_live_owner"
+                    status = "manual_recovery"
+                elif owner_status == "dead":
+                    action = "retry_abandoned_running"
+                else:
+                    action = "manual_recovery_ambiguous_owner"
+                    status = "manual_recovery"
+
+        lock_file = Path(lock_root) / f"{slug}.lock"
+        lock_status = "absent"
+        lock_owner_status = None
+        if lock_file.exists():
+            lock_record = read_json(lock_file)
+            if not isinstance(lock_record, dict):
+                kernel_state, kernel_detail = _probe_unit_lock_kernel(lock_file)
+                if kernel_state == "held":
+                    lock_status = "live_owner"
+                    lock_owner_status = kernel_detail or "kernel_lock_held"
+                    if status != "completed_valid_skip":
+                        action = "manual_recovery_live_owner"
+                else:
+                    lock_status = "manual_recovery_ambiguous"
+                    lock_owner_status = "unreadable"
+                    action = "manual_recovery"
+            else:
+                recorded_identity = lock_record.get("unit_identity")
+                identity_matches = strict_identity_matches(recorded_identity, identity)
+                if not identity_matches:
+                    lock_status = "manual_recovery_identity_mismatch"
+                    lock_owner_status = "identity_mismatch"
+                    action = "manual_recovery"
+                elif lock_record.get("released") is True:
+                    if not _valid_released_lock_record(lock_record, identity):
+                        lock_status = "manual_recovery_malformed_released_record"
+                        lock_owner_status = "malformed_released_record"
+                        action = "manual_recovery"
+                    else:
+                        kernel_state, kernel_detail = _probe_unit_lock_kernel(lock_file)
+                        if kernel_state == "held":
+                            lock_status = "live_owner"
+                            lock_owner_status = kernel_detail or "kernel_lock_held"
+                            if status != "completed_valid_skip":
+                                action = "manual_recovery_live_owner"
+                        elif kernel_state == "free":
+                            lock_status = "released"
+                            lock_owner_status = "not_applicable_released"
+                        else:
+                            lock_status = "manual_recovery"
+                            lock_owner_status = kernel_detail or "ambiguous_kernel_lock"
+                            action = "manual_recovery"
+                else:
+                    lock_owner_status, alive = process_alive(lock_record.get("owner_pid"))
+                    lock_status = "live_owner" if alive else (
+                        "stale_owner" if lock_owner_status == "dead" else "manual_recovery"
+                    )
+                if lock_status == "live_owner" and status != "completed_valid_skip":
+                    action = "manual_recovery_live_owner"
+                elif lock_status.startswith("manual_recovery"):
+                    action = "manual_recovery"
+
+        rows.append({
+            "identity": list(identity),
+            "result_path": str(result_path),
+            "strict_valid": validation.valid,
+            "strict_reasons": validation.reasons,
+            "status": status,
+            "action": action,
+            "lifecycle_status": lifecycle_status,
+            "lock_status": lock_status,
+            "lock_owner_status": lock_owner_status,
+        })
+
+    abandoned = detect_abandoned_running(Path(lifecycle_root))
+    temporaries = find_orphan_temporaries(Path(results_root))
+    report = {
+        "generated_at": utc_now() if False else dt.datetime.now().isoformat(timespec="seconds"),
+        "manifest_units": len(rows),
+        "completed_valid": sum(row["strict_valid"] for row in rows),
+        "retryable": sum(row["action"].startswith("retry") for row in rows),
+        "manual_recovery": sum(row["action"].startswith("manual_recovery") or row["status"] == "manual_recovery" for row in rows),
+        "units": rows,
+        "abandoned_running": abandoned,
+        "orphan_temporaries": temporaries,
+    }
+    if len(rows) != 40:
+        raise RuntimeError("Reconciliation requires exactly 40 canonical manifest units")
+    return report
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--exp", default="primary")
     ap.add_argument("--datasets", nargs="*")
     ap.add_argument("--config", default=str(ROOT / "configs" / "protocol_config.yaml"))
     ap.add_argument("--max-minutes", type=float, default=110)
-    ap.add_argument("--n-jobs", type=int, default=2)
+    ap.add_argument("--n-jobs", type=int, default=1)
     ap.add_argument("--synthetic", action="store_true")
     ap.add_argument("--pipeline", choices=["legacy", "protocol"], default="protocol")
     ap.add_argument("--budget", type=int)   # dry-run overrides only (synthetic)
@@ -603,10 +1849,39 @@ def main():
     ap.add_argument("--repeat", type=int)
     ap.add_argument("--fold", type=int)
     ap.add_argument("--output")
+    ap.add_argument("--unit-timeout-minutes", type=float, default=None,
+                    help="per-canonical-unit timeout; defaults to --max-minutes")
+    ap.add_argument("--reconcile-only", action="store_true",
+                    help="inspect manifest, results, lifecycle, locks, and temporary files without launching units")
     ap.add_argument("--validate-config", action="store_true",
                     help="validate and print the approved protocol configuration without running units")
     a = ap.parse_args()
+    if a.unit_timeout_minutes is not None:
+        try:
+            validate_max_minutes(a.unit_timeout_minutes)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from exc
+    unit_timeout_minutes = (
+        float(a.unit_timeout_minutes) if a.unit_timeout_minutes is not None
+        else float(a.max_minutes)
+    )
     P = yaml.safe_load(open(a.config))
+    if a.reconcile_only:
+        if a.synthetic or a.production_pilot or a.budget or a.runs:
+            raise ValueError("--reconcile-only accepts no execution or synthetic options")
+        results_root = ROOT / "experiments" / "results_raw"
+        lifecycle_root = ROOT / "experiments" / "lifecycle"
+        lock_root = ROOT / "experiments" / "locks"
+        report = reconcile_canonical_units(
+            results_root,
+            ROOT / "experiments" / "expected_unit_manifest.csv",
+            lifecycle_root,
+            lock_root,
+        )
+        report_path = ROOT / "experiments" / "reconciliation_6c.json"
+        atomic_json(report_path, report)
+        print(json.dumps(report, indent=2), flush=True)
+        return 0
     E = P["experiments"][a.exp]
     fs = P["feature_selection"]
     fs = P["feature_selection"]
@@ -618,13 +1893,16 @@ def main():
                optimizers=fs["optimizers"], alphas=E["alphas"], optimizer_runs=E["optimizer_runs"],
                budget=fs["candidate_requests"], alpha_primary=fs["alpha_primary"],
                pop=fs["pop"], final_models=P["models"]["final"],
-               per_run_eval_model=P["models"]["per_run_eval_model"], shap_models=P["models"]["shap"])
+               per_run_eval_model=P["models"]["per_run_eval_model"], shap_models=P["models"]["shap"],
+               exact_fit_cache=False, n_jobs=1)
     if P["models"].get("fitness_rf_trees") != cfg["fitness_n_estimators"]:
         raise ValueError("models.fitness_rf_trees and feature_selection.fitness_n_estimators must match")
     if cfg["budget"] != 300:
         raise ValueError("Protocol candidate_requests must be 300")
     if cfg["inner_validation_rf_trees"] != 300 or cfg["final_rf_trees"] != 300:
         raise ValueError("Protocol inner/final RF roles must use 300 trees")
+    if a.pipeline == "protocol" and a.n_jobs != 1:
+        raise ValueError("Protocol execution requires --n-jobs 1")
     if a.validate_config:
         if a.synthetic or a.budget or a.runs:
             raise ValueError("--validate-config accepts only an unmodified real-data approved protocol")
@@ -770,13 +2048,25 @@ def main():
                 suffix = "" if a.exp == "primary" else f"_a{int(round(alpha * 100)):03d}"
                 out = base / ds / f"r{rep}_f{fold}{suffix}.json"
                 if out.exists():
-                    try:
-                        if json.loads(out.read_text()).get("complete"):
+                    if a.synthetic:
+                        try:
+                            if json.loads(out.read_text()).get("complete"):
+                                continue
+                        except Exception:
+                            pass
+                    else:
+                        strict = validate_strict_unit(
+                            out,
+                            (a.exp, ds, rep, fold, alpha),
+                            results_root=ROOT / "experiments" / "results_raw",
+                        )
+                        if strict.valid:
                             continue
-                    except Exception:
-                        pass
                 units.append((a.exp, ds, rep, fold, tr.tolist(), te.tolist(), unit_cfg,
-                              out, log_dir, a.synthetic, a.pipeline))
+                              out, log_dir, a.synthetic, a.pipeline,
+                              unit_timeout_minutes,
+                              ROOT / "experiments" / "lifecycle",
+                              ROOT / "experiments" / "locks"))
     print(f"{len(units)} units to run (config {cfg_hash})", flush=True)
     t_start = time.time()
     man = ROOT / "experiments" / ("experiment_manifest_synthetic.csv" if a.synthetic else "experiment_manifest.csv")
