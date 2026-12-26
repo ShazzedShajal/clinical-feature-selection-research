@@ -682,6 +682,8 @@ def run_outer_fold_protocol(ds, X, y, ftypes, rep, fold, tr_idx, te_idx, cfg,
     timeline.end("training_side_feature_selection",
                  selected_optimizer=selected_optimizer)
     pilot_stage("Training-side feature selection", "COMPLETED")
+    if diagnostics is not None:
+        diagnostics.complete_stage("training_side_feature_selection")
 
     # Complete outer-training fitness-CV and selected-optimizer rerun.
     timeline.start("outer_training_preprocessing")
@@ -741,6 +743,8 @@ def run_outer_fold_protocol(ds, X, y, ftypes, rep, fold, tr_idx, te_idx, cfg,
         raise ValueError("Empty MI eligibility reached outer-training fitness CV.")
     timeline.end("outer_training_mi_eligibility")
     outer_fitness_mi_eligibility = [_mask_names(mask, names) for mask in eligibility]
+    if diagnostics is not None:
+        diagnostics.complete_stage("outer_training:mi_eligibility")
     final_runs = []
     if selected_optimizer is not None:
         pilot_stage("Outer-training selected optimizer rerun")

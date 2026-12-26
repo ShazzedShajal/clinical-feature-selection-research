@@ -1,0 +1,18 @@
+{
+  "attempt_identity": "903c7a8423e04ee097269803fc73399c",
+  "attempt_number": 2,
+  "end_timestamp": "2026-12-26T04:07:54+00:00",
+  "heartbeat_timestamp": "2026-12-26T04:07:54+00:00",
+  "last_heartbeat_timestamp": "2026-12-26T04:07:54+00:00",
+  "process_id": 13428,
+  "reason": "Traceback (most recent call last):\n  File \"C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\run_experiments.py\", line 262, in run_unit\n    res, worker_elapsed = _run_protocol_with_timeout(\n                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\run_experiments.py\", line 1081, in _run_protocol_with_timeout\n    process.start()\n  File \"C:\\Users\\Shajal\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\multiprocessing\\process.py\", line 121, in start\n    self._popen = self._Popen(self)\n                  ^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\Shajal\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\multiprocessing\\context.py\", line 337, in _Popen\n    return Popen(process_obj)\n           ^^^^^^^^^^^^^^^^^^\n  File \"C:\\Users\\Shajal\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\multiprocessing\\popen_spawn_win32.py\", line 95, in __init__\n    reduction.dump(process_obj, to_child)\n  File \"C:\\Users\\Shajal\\AppData\\Local\\Programs\\Python\\Python312\\Lib\\multiprocessing\\reduction.py\", line 60, in dump\n    ForkingPickler(file, protocol).dump(obj)\n_pickle.PicklingError: Can't pickle <function _protocol_worker at 0x000001C446320C20>: import of module 'main_production_runner' failed\n",
+  "start_timestamp": "2026-12-26T04:07:49+00:00",
+  "state": "FAILED",
+  "unit_identity": [
+    "sens_alpha",
+    "early_diabetes_uci_529",
+    0,
+    1,
+    0.98
+  ]
+}

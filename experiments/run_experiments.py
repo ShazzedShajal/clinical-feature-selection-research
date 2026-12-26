@@ -24,6 +24,7 @@ import threading
 import multiprocessing
 import math
 import queue
+import uuid
 from pathlib import Path, PurePath
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -55,6 +56,7 @@ from src.execution.crash_safe import (
     atomic_commit_result,
     atomic_commit_or_preserve_valid,
     atomic_json,
+    fsync_directory,
     detect_abandoned_running,
     find_orphan_temporaries,
     identity_tuple,
@@ -77,6 +79,30 @@ def _np(o):
     if isinstance(o, (np.bool_,)):
         return bool(o)
     raise TypeError(type(o))
+
+
+def _append_jsonl_atomic(path: Path, record: dict) -> None:
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_name(
+        f".{path.name}.{uuid.uuid4().hex}.tmp"
+    )
+    try:
+        existing = path.read_bytes() if path.exists() else b""
+        line = (
+            json.dumps(record, sort_keys=True, default=_np,
+                       allow_nan=False) + "\n"
+        ).encode("utf-8")
+        with temporary.open("xb") as stream:
+            stream.write(existing)
+            stream.write(line)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+        fsync_directory(path.parent)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
 
 
 def _sha256_file(path: Path) -> str:
@@ -121,7 +147,7 @@ def load_dataset(name, synthetic):
 
 
 def run_unit(exp, ds, rep, fold, tr, te, cfg, out_path, log_dir, synthetic,
-             pipeline="protocol", unit_timeout_minutes=110.0,
+             pipeline="protocol", unit_timeout_minutes=300.0,
              lifecycle_root=None, lock_root=None):
     t0 = time.perf_counter()
     effective_synthetic = bool(synthetic or str(ds).startswith("synthetic"))
@@ -251,18 +277,40 @@ def run_unit(exp, ds, rep, fold, tr, te, cfg, out_path, log_dir, synthetic,
                         if ds in {"early_diabetes_uci_529", "cleveland_uci_45"}:
                             raise
                 lines = []
+                progress_path = log_dir / f"{exp}_{ds}_r{rep}_f{fold}.progress.jsonl"
+                resource_path = log_dir / f"{exp}_{ds}_r{rep}_f{fold}.resources.jsonl"
+                diagnostics_path = log_dir / f"{exp}_{ds}_r{rep}_f{fold}.runtime_diagnostics.json"
+                cfg = dict(cfg)
+                cfg["instrument_bpso"] = True
+                cfg["runtime_context"] = {
+                    "diagnostics_path": str(diagnostics_path),
+                    "progress_path": str(progress_path),
+                    "resource_path": str(resource_path),
+                }
+
+                def durable_progress(message):
+                    text = str(message)
+                    lines.append(text)
+                    try:
+                        _append_jsonl_atomic(progress_path, {
+                            "timestamp": dt.datetime.now().isoformat(timespec="seconds"),
+                            "message": text,
+                        })
+                    except Exception:
+                        pass
+
                 if pipeline == "protocol":
                     fold_t0 = time.perf_counter()
                     if effective_synthetic:
                         res = run_outer_fold_protocol(
                             ds, X, y, ft, rep, fold, np.asarray(tr), np.asarray(te), cfg,
-                            log=lambda m: lines.append(m),
+                            log=durable_progress,
                         )
                     else:
                         res, worker_elapsed = _run_protocol_with_timeout(
                             ds, X, y, ft, rep, fold, np.asarray(tr), np.asarray(te), cfg,
                             unit_timeout_minutes,
-                            progress=lambda m: lines.append(m),
+                            progress=durable_progress,
                         )
                     res["fold_runtime_s"] = time.perf_counter() - fold_t0
                 else:
@@ -359,6 +407,19 @@ def run_unit(exp, ds, rep, fold, tr, te, cfg, out_path, log_dir, synthetic,
     except _PilotTimeout as exc:
         reason = f"{exc}\nworker_pid={exc.worker_pid}"
         if not effective_synthetic:
+            try:
+                runtime_context = dict(cfg.get("runtime_context") or {})
+                diagnostics_path = runtime_context.get("diagnostics_path")
+                if diagnostics_path:
+                    path = Path(diagnostics_path)
+                    if path.exists():
+                        snapshot = json.loads(path.read_text(encoding="utf-8"))
+                        reason += "\ndurable_diagnostics=" + json.dumps(
+                            snapshot, sort_keys=True, default=_np
+                        )
+            except Exception as diagnostic_exc:
+                reason += f"\ndurable_diagnostics_unavailable={type(diagnostic_exc).__name__}:{diagnostic_exc}"
+        if not effective_synthetic:
             safe_lifecycle(
                 "TIMEOUT", reason, process_id=exc.worker_pid or os.getpid(),
             )
@@ -444,12 +505,14 @@ def _atomic_json(path: Path, value):
 
 
 class _PilotTimeout(Exception):
-    def __init__(self, elapsed_s: float, max_minutes: float, worker_pid=None):
+    def __init__(self, elapsed_s: float, max_minutes: float, worker_pid=None,
+                 durable_diagnostics=None):
         super().__init__(
             f"Production pilot exceeded the configured {max_minutes:g}-minute timeout")
         self.elapsed_s = float(elapsed_s)
         self.max_minutes = float(max_minutes)
         self.worker_pid = worker_pid
+        self.durable_diagnostics = durable_diagnostics
 
 
 class _UnsafeProcessTermination(RuntimeError):
@@ -1082,9 +1145,42 @@ def _run_protocol_with_timeout(ds, X, y, ft, repeat, fold, tr, te, cfg,
     started = time.perf_counter()
     result = None
     error = None
+    last_resource_sample = 0.0
+    resource_path = (
+        cfg.get("runtime_context", {}).get("resource_path")
+        if isinstance(cfg.get("runtime_context"), dict)
+        else None
+    )
 
     while process.is_alive():
         elapsed = time.perf_counter() - started
+        if elapsed - last_resource_sample >= 5.0:
+            last_resource_sample = elapsed
+            if resource_path:
+                try:
+                    import psutil
+                    worker_process = psutil.Process(process.pid)
+                    descendants = worker_process.children(recursive=True)
+                    worker_rss = worker_process.memory_info().rss
+                    descendant_rss = 0
+                    for descendant in descendants:
+                        try:
+                            descendant_rss += descendant.memory_info().rss
+                        except psutil.Error:
+                            pass
+                    vm = psutil.virtual_memory()
+                    _append_jsonl_atomic(Path(resource_path), {
+                        "elapsed_s": round(elapsed, 3),
+                        "worker_pid": process.pid,
+                        "worker_rss_mb": round(worker_rss / (1024 * 1024), 3),
+                        "descendant_rss_mb": round(descendant_rss / (1024 * 1024), 3),
+                        "available_ram_mb": round(vm.available / (1024 * 1024), 3),
+                        "memory_percent": vm.percent,
+                        "cpu_percent": psutil.cpu_percent(interval=0.0),
+                        "worker_alive": process.is_alive(),
+                    })
+                except Exception:
+                    pass
         if elapsed >= max_seconds:
             try:
                 _terminate_process_tree(process.pid)
@@ -1111,7 +1207,25 @@ def _run_protocol_with_timeout(ds, X, y, ft, repeat, fold, tr, te, cfg,
                     process.pid,
                     f"process-tree termination raised {type(exc).__name__}: {exc}",
                 ) from exc
-            raise _PilotTimeout(elapsed, max_minutes, worker_pid=process.pid)
+            durable_diagnostics = None
+            diagnostics_path = (
+                cfg.get("runtime_context", {}).get("diagnostics_path")
+                if isinstance(cfg.get("runtime_context"), dict)
+                else None
+            )
+            if diagnostics_path:
+                try:
+                    durable_diagnostics = json.loads(
+                        Path(diagnostics_path).read_text(encoding="utf-8")
+                    )
+                except Exception:
+                    durable_diagnostics = None
+            raise _PilotTimeout(
+                elapsed,
+                max_minutes,
+                worker_pid=process.pid,
+                durable_diagnostics=durable_diagnostics,
+            )
         try:
             message = result_queue.get(timeout=0.05)
             if message[0] == "log" and progress is not None:
@@ -1838,7 +1952,12 @@ def main():
     ap.add_argument("--exp", default="primary")
     ap.add_argument("--datasets", nargs="*")
     ap.add_argument("--config", default=str(ROOT / "configs" / "protocol_config.yaml"))
-    ap.add_argument("--max-minutes", type=float, default=110)
+    ap.add_argument(
+        "--max-minutes",
+        type=float,
+        default=300,
+        help="per-unit wall-time limit; 300 minutes is the evidence-based production default",
+    )
     ap.add_argument("--n-jobs", type=int, default=1)
     ap.add_argument("--synthetic", action="store_true")
     ap.add_argument("--pipeline", choices=["legacy", "protocol"], default="protocol")
@@ -2092,4 +2211,5 @@ def main():
 
 
 if __name__ == "__main__":
+    multiprocessing.freeze_support()
     main()

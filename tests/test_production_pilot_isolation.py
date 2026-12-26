@@ -1119,6 +1119,61 @@ def test_process_timeout_terminates_active_protocol(monkeypatch):
     assert terminated == [43210]
 
 
+def test_atomic_progress_jsonl_is_append_preserved(tmp_path):
+    runner = load_runner()
+    path = tmp_path / "progress.jsonl"
+    runner._append_jsonl_atomic(path, {"sequence": 1, "message": "started"})
+    runner._append_jsonl_atomic(path, {"sequence": 2, "message": "running"})
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 2
+    assert json.loads(lines[0])["sequence"] == 1
+    assert json.loads(lines[1])["sequence"] == 2
+    assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_timeout_preserves_durable_diagnostics_and_resource_path(tmp_path):
+    runner = load_runner()
+    diagnostics_path = tmp_path / "runtime_diagnostics.json"
+    resource_path = tmp_path / "resources.jsonl"
+    diagnostics_path.write_text(
+        json.dumps({
+            "candidate_requests": 300,
+            "unique_evaluations": 250,
+            "cache_hits": 50,
+            "actual_rf_fits": 200,
+            "last_completed_stage": "inner_fold=2:optimizer=bpso",
+        }),
+        encoding="utf-8",
+    )
+    cfg = {
+        "global_seed": 2026,
+        "runtime_context": {
+            "diagnostics_path": str(diagnostics_path),
+            "resource_path": str(resource_path),
+        },
+    }
+    try:
+        runner._run_protocol_with_timeout(
+            "early_diabetes_uci_529",
+            object(),
+            object(),
+            {},
+            0,
+            2,
+            [0],
+            [1],
+            cfg,
+            0.002,
+            worker_target=_sleeping_protocol_worker,
+        )
+    except runner._PilotTimeout as exc:
+        assert exc.durable_diagnostics["candidate_requests"] == 300
+        assert exc.durable_diagnostics["last_completed_stage"] == \
+            "inner_fold=2:optimizer=bpso"
+    else:
+        raise AssertionError("Expected pilot timeout")
+
+
 def test_real_sleeping_worker_is_terminated_within_short_timeout():
     runner = load_runner()
     wall_started = time.perf_counter()

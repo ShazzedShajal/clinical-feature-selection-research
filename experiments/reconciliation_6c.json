@@ -1,11 +1,54 @@
 {
-  "abandoned_running": [],
+  "abandoned_running": [
+    {
+      "classification": "abandoned_running",
+      "lifecycle_file": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\lifecycle\\primary__early_diabetes_uci_529__r0__f1__a095.json",
+      "owner_status": "dead",
+      "process_id": 16572,
+      "recoverable": true,
+      "unit_identity": [
+        "primary",
+        "early_diabetes_uci_529",
+        0,
+        1,
+        0.95
+      ]
+    },
+    {
+      "classification": "manual_recovery_required",
+      "lifecycle_file": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\lifecycle\\primary__early_diabetes_uci_529__r0__f4__a095.json",
+      "owner_status": "alive",
+      "process_id": 16488,
+      "recoverable": false,
+      "unit_identity": [
+        "primary",
+        "early_diabetes_uci_529",
+        0,
+        4,
+        0.95
+      ]
+    },
+    {
+      "classification": "abandoned_running",
+      "lifecycle_file": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\lifecycle\\sens_alpha__early_diabetes_uci_529__r0__f2__a090.json",
+      "owner_status": "dead",
+      "process_id": 6704,
+      "recoverable": true,
+      "unit_identity": [
+        "sens_alpha",
+        "early_diabetes_uci_529",
+        0,
+        2,
+        0.9
+      ]
+    }
+  ],
   "completed_valid": 0,
-  "generated_at": "2026-12-26T00:35:46",
+  "generated_at": "2026-12-26T12:40:58",
   "manifest_units": 40,
-  "manual_recovery": 0,
+  "manual_recovery": 1,
   "orphan_temporaries": [],
-  "retryable": 40,
+  "retryable": 39,
   "units": [
     {
       "action": "retry",
@@ -27,7 +70,7 @@
       "strict_valid": false
     },
     {
-      "action": "retry",
+      "action": "retry_abandoned_running",
       "identity": [
         "primary",
         "early_diabetes_uci_529",
@@ -35,9 +78,9 @@
         1,
         0.95
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "RUNNING",
+      "lock_owner_status": "dead",
+      "lock_status": "stale_owner",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\primary\\early_diabetes_uci_529\\r0_f1.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -54,9 +97,9 @@
         2,
         0.95
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "TIMEOUT",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\primary\\early_diabetes_uci_529\\r0_f2.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -73,9 +116,9 @@
         3,
         0.95
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\primary\\early_diabetes_uci_529\\r0_f3.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -84,7 +127,7 @@
       "strict_valid": false
     },
     {
-      "action": "retry",
+      "action": "retry_abandoned_running",
       "identity": [
         "primary",
         "early_diabetes_uci_529",
@@ -92,9 +135,9 @@
         4,
         0.95
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "RUNNING",
+      "lock_owner_status": "dead",
+      "lock_status": "stale_owner",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\primary\\early_diabetes_uci_529\\r0_f4.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -111,9 +154,9 @@
         0,
         0.95
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "dead",
+      "lock_status": "stale_owner",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\primary\\early_diabetes_uci_529\\r1_f0.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -130,9 +173,9 @@
         1,
         0.95
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\primary\\early_diabetes_uci_529\\r1_f1.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -149,9 +192,9 @@
         2,
         0.95
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\primary\\early_diabetes_uci_529\\r1_f2.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -168,9 +211,9 @@
         3,
         0.95
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\primary\\early_diabetes_uci_529\\r1_f3.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -187,9 +230,9 @@
         4,
         0.95
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\primary\\early_diabetes_uci_529\\r1_f4.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -206,9 +249,9 @@
         0,
         0.95
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\primary\\cleveland_uci_45\\r0_f0.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -225,9 +268,9 @@
         1,
         0.95
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\primary\\cleveland_uci_45\\r0_f1.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -244,9 +287,9 @@
         2,
         0.95
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\primary\\cleveland_uci_45\\r0_f2.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -263,9 +306,9 @@
         3,
         0.95
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "dead",
+      "lock_status": "stale_owner",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\primary\\cleveland_uci_45\\r0_f3.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -282,9 +325,9 @@
         4,
         0.95
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\primary\\cleveland_uci_45\\r0_f4.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -301,9 +344,9 @@
         0,
         0.95
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\primary\\cleveland_uci_45\\r1_f0.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -320,9 +363,9 @@
         1,
         0.95
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\primary\\cleveland_uci_45\\r1_f1.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -339,9 +382,9 @@
         2,
         0.95
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\primary\\cleveland_uci_45\\r1_f2.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -358,9 +401,9 @@
         3,
         0.95
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\primary\\cleveland_uci_45\\r1_f3.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -377,9 +420,9 @@
         4,
         0.95
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\primary\\cleveland_uci_45\\r1_f4.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -396,9 +439,9 @@
         0,
         0.9
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\sens_alpha\\early_diabetes_uci_529\\r0_f0_a090.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -415,9 +458,9 @@
         1,
         0.9
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\sens_alpha\\early_diabetes_uci_529\\r0_f1_a090.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -426,7 +469,7 @@
       "strict_valid": false
     },
     {
-      "action": "retry",
+      "action": "retry_abandoned_running",
       "identity": [
         "sens_alpha",
         "early_diabetes_uci_529",
@@ -434,9 +477,9 @@
         2,
         0.9
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "RUNNING",
+      "lock_owner_status": "dead",
+      "lock_status": "stale_owner",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\sens_alpha\\early_diabetes_uci_529\\r0_f2_a090.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -453,9 +496,9 @@
         3,
         0.9
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\sens_alpha\\early_diabetes_uci_529\\r0_f3_a090.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -472,9 +515,9 @@
         4,
         0.9
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\sens_alpha\\early_diabetes_uci_529\\r0_f4_a090.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -491,9 +534,9 @@
         0,
         0.98
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\sens_alpha\\early_diabetes_uci_529\\r0_f0_a098.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -510,9 +553,9 @@
         1,
         0.98
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "not_applicable_released",
+      "lock_status": "released",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\sens_alpha\\early_diabetes_uci_529\\r0_f1_a098.json",
       "status": "missing_retryable",
       "strict_reasons": [
@@ -521,7 +564,7 @@
       "strict_valid": false
     },
     {
-      "action": "retry",
+      "action": "manual_recovery",
       "identity": [
         "sens_alpha",
         "early_diabetes_uci_529",
@@ -529,9 +572,9 @@
         2,
         0.98
       ],
-      "lifecycle_status": "missing",
-      "lock_owner_status": null,
-      "lock_status": "absent",
+      "lifecycle_status": "FAILED",
+      "lock_owner_status": "unreadable",
+      "lock_status": "manual_recovery_ambiguous",
       "result_path": "C:\\Users\\Shajal\\Projects and researchs\\Clinical_Feature_Selection_Research\\experiments\\results_raw\\sens_alpha\\early_diabetes_uci_529\\r0_f2_a098.json",
       "status": "missing_retryable",
       "strict_reasons": [
