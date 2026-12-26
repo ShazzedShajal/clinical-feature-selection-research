@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import time
+import queue
 import importlib.util
 from pathlib import Path
 
@@ -39,6 +40,21 @@ def unit_identity():
 
 
 def slow_timeout_worker(*args):
+    time.sleep(30)
+
+
+def normal_worker(*args):
+    args[-1].put(("result", {"complete": True}))
+
+
+def graceful_worker(*args):
+    time.sleep(30)
+
+
+def sigterm_ignoring_worker(*args):
+    if os.name != "nt":
+        import signal
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
     time.sleep(30)
 
 
@@ -246,6 +262,143 @@ def test_worker_timeout_without_real_data(tmp_path):
             worker_target=slow_timeout_worker,
         )
     assert exc.value.worker_pid
+
+
+def test_normal_worker_completion_closes_lifecycle():
+    runner = load_runner()
+    result, elapsed = runner._run_protocol_with_timeout(
+        "synthetic", None, None, None, 0, 0, None, None, {},
+        max_minutes=1.0,
+        worker_target=normal_worker,
+    )
+    assert result["complete"] is True
+    assert elapsed >= 0
+
+
+def test_worker_responding_to_graceful_termination_is_timeout():
+    runner = load_runner()
+    with pytest.raises(runner._PilotTimeout) as exc:
+        runner._run_protocol_with_timeout(
+            "synthetic", None, None, None, 0, 0, None, None, {},
+            max_minutes=0.001,
+            worker_target=graceful_worker,
+        )
+    assert exc.value.worker_pid
+
+
+def test_worker_ignoring_graceful_termination_is_killed_and_times_out():
+    runner = load_runner()
+    with pytest.raises(runner._PilotTimeout) as exc:
+        runner._run_protocol_with_timeout(
+            "synthetic", None, None, None, 0, 0, None, None, {},
+            max_minutes=0.001,
+            worker_target=sigterm_ignoring_worker,
+        )
+    assert exc.value.worker_pid
+
+
+def test_worker_remains_alive_after_kill_fallback_is_unsafe(monkeypatch):
+    runner = load_runner()
+
+    class FakeQueue:
+        def cancel_join_thread(self): pass
+        def close(self): pass
+        def join_thread(self): pass
+        def get(self, timeout=None):
+            raise queue.Empty
+
+    class FakeProcess:
+        pid = 424242
+        exitcode = None
+        def __init__(self, *args, **kwargs): self.alive = True
+        def start(self): pass
+        def is_alive(self): return self.alive
+        def join(self, timeout=None): pass
+        def terminate(self): pass
+        def kill(self): pass
+        def close(self): pass
+
+    class FakeContext:
+        Queue = staticmethod(FakeQueue)
+        Process = staticmethod(FakeProcess)
+
+    monkeypatch.setattr(runner.multiprocessing, "get_context", lambda method: FakeContext())
+    monkeypatch.setattr(runner, "_terminate_process_tree", lambda pid: None)
+
+    with pytest.raises(runner._UnsafeProcessTermination, match="remained alive"):
+        runner._run_protocol_with_timeout(
+            "synthetic", None, None, None, 0, 0, None, None, {},
+            max_minutes=0.0001,
+        )
+
+
+def test_repeated_cleanup_calls_are_idempotent(monkeypatch):
+    runner = load_runner()
+
+    class FakeQueue:
+        def cancel_join_thread(self): pass
+        def close(self): pass
+        def join_thread(self): pass
+
+    class FakeProcess:
+        pid = 424243
+        exitcode = 0
+        def __init__(self): self.alive = False
+        def is_alive(self): return self.alive
+        def join(self, timeout=None): pass
+        def close(self): pass
+
+    process = FakeProcess()
+    queue_obj = FakeQueue()
+    runner._cleanup_worker(process, queue_obj)
+    runner._cleanup_worker(process, queue_obj)
+
+
+def test_parent_interruption_cleanup_preserves_explicit_interrupt(monkeypatch):
+    runner = load_runner()
+
+    def interrupted(*args, **kwargs):
+        raise KeyboardInterrupt()
+
+    monkeypatch.setattr(runner.time, "perf_counter", interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        runner._run_protocol_with_timeout(
+            "synthetic", None, None, None, 0, 0, None, None, {},
+            max_minutes=1.0,
+            worker_target=normal_worker,
+        )
+
+
+def test_process_start_failure_does_not_join_unstarted_process(monkeypatch):
+    runner = load_runner()
+
+    class FakeQueue:
+        def cancel_join_thread(self): pass
+        def close(self): pass
+        def join_thread(self): pass
+
+    class FakeProcess:
+        pid = None
+        exitcode = None
+        def __init__(self, *args, **kwargs): pass
+        def start(self):
+            raise RuntimeError("spawn failed")
+        def is_alive(self):
+            return False
+        def join(self, timeout=None):
+            raise AssertionError("unstarted process must not be joined")
+        def close(self): pass
+
+    class FakeContext:
+        Queue = staticmethod(FakeQueue)
+        Process = staticmethod(FakeProcess)
+
+    monkeypatch.setattr(runner.multiprocessing, "get_context", lambda method: FakeContext())
+    with pytest.raises(RuntimeError, match="spawn failed"):
+        runner._run_protocol_with_timeout(
+            "synthetic", None, None, None, 0, 0, None, None, {},
+            max_minutes=1.0,
+        )
 
 
 def test_atomic_commit_and_valid_overwrite_prevention(tmp_path):

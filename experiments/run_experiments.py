@@ -1056,6 +1056,32 @@ def _terminate_process_tree(pid: int):
                     f"Unable to terminate POSIX PID {process_id}: {exc}") from exc
 
         for process_id in [pid] + list(reversed(descendants)):
+            current_stat = _proc_stat(process_id)
+            if current_stat is not None and current_stat[0] != "Z":
+                expected = identities.get(process_id)
+                if expected is None or current_stat != expected:
+                    raise RuntimeError(
+                        f"POSIX PID identity mismatch or reuse detected for PID {process_id}")
+                try:
+                    os.kill(process_id, getattr(signal, "SIGTERM", 15))
+                except ProcessLookupError:
+                    pass
+                except (PermissionError, OSError) as exc:
+                    raise RuntimeError(
+                        f"Unable to terminate POSIX PID {process_id}: {exc}") from exc
+
+        graceful_end = time.perf_counter() + 2.0
+        while time.perf_counter() < graceful_end:
+            alive = []
+            for process_id in known:
+                stat = _proc_stat(process_id)
+                if stat is not None and stat[0] != "Z":
+                    alive.append(process_id)
+            if not alive:
+                return
+            time.sleep(0.05)
+
+        for process_id in [pid] + list(reversed(descendants)):
             _terminate_pid(process_id)
 
         end = time.perf_counter() + 3.0
@@ -1132,6 +1158,103 @@ def _protocol_worker(ds, X, y, ft, repeat, fold, tr, te, cfg, result_queue):
         ))
 
 
+def _close_worker_ipc(result_queue):
+    """Close multiprocessing IPC resources once, without waiting on a stuck feeder."""
+    if result_queue is None:
+        return
+    try:
+        result_queue.cancel_join_thread()
+    except BaseException:
+        pass
+    try:
+        result_queue.close()
+    except BaseException:
+        pass
+    try:
+        result_queue.join_thread()
+    except BaseException:
+        pass
+
+
+def _join_worker_verified(process, timeout=5.0):
+    """Reap a worker and verify both the handle and process-tree state."""
+    pid = getattr(process, "pid", None)
+    if pid is None:
+        try:
+            process.close()
+        except (AttributeError, ValueError):
+            pass
+        return
+    for phase in ("join", "terminate", "kill"):
+        try:
+            process.join(timeout=timeout)
+        except BaseException as exc:
+            raise RuntimeError(
+                f"multiprocessing join failed for worker PID {pid}: "
+                f"{type(exc).__name__}: {exc}"
+            ) from exc
+        try:
+            alive = process.is_alive()
+        except BaseException as exc:
+            raise RuntimeError(
+                f"multiprocessing process state is ambiguous for worker PID {pid}: "
+                f"{type(exc).__name__}: {exc}"
+            ) from exc
+        if not alive:
+            break
+        if phase == "join":
+            try:
+                process.terminate()
+            except (AttributeError, ProcessLookupError):
+                pass
+            except BaseException as exc:
+                raise RuntimeError(
+                    f"multiprocessing terminate failed for worker PID {pid}: "
+                    f"{type(exc).__name__}: {exc}"
+                ) from exc
+        elif phase == "terminate":
+            try:
+                process.kill()
+            except (AttributeError, ProcessLookupError):
+                pass
+            except BaseException as exc:
+                raise RuntimeError(
+                    f"multiprocessing kill failed for worker PID {pid}: "
+                    f"{type(exc).__name__}: {exc}"
+                ) from exc
+    else:
+        raise RuntimeError(
+            f"worker PID {pid} remained alive after join, terminate, and kill fallbacks "
+            f"(exitcode={getattr(process, 'exitcode', None)!r})"
+        )
+
+    exitcode = getattr(process, "exitcode", None)
+
+
+def _cleanup_worker(process, result_queue):
+    """Best-effort, idempotent process-tree cleanup with verified reaping."""
+    pid = getattr(process, "pid", None)
+    try:
+        try:
+            alive = process.is_alive()
+        except BaseException:
+            alive = True
+        if alive:
+            _terminate_process_tree(pid)
+        _join_worker_verified(process, timeout=5.0)
+    finally:
+        _close_worker_ipc(result_queue)
+        try:
+            process.close()
+        except (AttributeError, ValueError):
+            pass
+        except BaseException as exc:
+            raise RuntimeError(
+                f"could not close multiprocessing worker handle for PID {pid}: "
+                f"{type(exc).__name__}: {exc}"
+            ) from exc
+
+
 def _run_protocol_with_timeout(ds, X, y, ft, repeat, fold, tr, te, cfg,
                                max_minutes, progress=None, worker_target=None):
     max_seconds = validate_max_minutes(max_minutes) * 60.0
@@ -1141,125 +1264,170 @@ def _run_protocol_with_timeout(ds, X, y, ft, repeat, fold, tr, te, cfg,
         target=worker_target or _protocol_worker,
         args=(ds, X, y, ft, repeat, fold, tr, te, dict(cfg), result_queue),
     )
-    process.start()
     started = time.perf_counter()
     result = None
     error = None
     last_resource_sample = 0.0
+    cleaned = False
     resource_path = (
         cfg.get("runtime_context", {}).get("resource_path")
         if isinstance(cfg.get("runtime_context"), dict)
         else None
     )
 
-    while process.is_alive():
-        elapsed = time.perf_counter() - started
-        if elapsed - last_resource_sample >= 5.0:
-            last_resource_sample = elapsed
-            if resource_path:
-                try:
-                    import psutil
-                    worker_process = psutil.Process(process.pid)
-                    descendants = worker_process.children(recursive=True)
-                    worker_rss = worker_process.memory_info().rss
-                    descendant_rss = 0
-                    for descendant in descendants:
-                        try:
-                            descendant_rss += descendant.memory_info().rss
-                        except psutil.Error:
-                            pass
-                    vm = psutil.virtual_memory()
-                    _append_jsonl_atomic(Path(resource_path), {
-                        "elapsed_s": round(elapsed, 3),
-                        "worker_pid": process.pid,
-                        "worker_rss_mb": round(worker_rss / (1024 * 1024), 3),
-                        "descendant_rss_mb": round(descendant_rss / (1024 * 1024), 3),
-                        "available_ram_mb": round(vm.available / (1024 * 1024), 3),
-                        "memory_percent": vm.percent,
-                        "cpu_percent": psutil.cpu_percent(interval=0.0),
-                        "worker_alive": process.is_alive(),
-                    })
-                except Exception:
-                    pass
-        if elapsed >= max_seconds:
-            try:
-                _terminate_process_tree(process.pid)
-                process.join(timeout=2.0)
-                if process.is_alive():
+    try:
+        process.start()
+        while process.is_alive():
+            elapsed = time.perf_counter() - started
+            if elapsed - last_resource_sample >= 5.0:
+                last_resource_sample = elapsed
+                if resource_path:
                     try:
-                        process.kill()
-                    except BaseException as kill_exc:
-                        raise _UnsafeProcessTermination(
-                            process.pid,
-                            f"worker remained alive and kill fallback failed: "
-                            f"{type(kill_exc).__name__}: {kill_exc}",
-                        ) from kill_exc
-                    process.join(timeout=2.0)
-                if process.is_alive():
+                        import psutil
+                        worker_process = psutil.Process(process.pid)
+                        descendants = worker_process.children(recursive=True)
+                        worker_rss = worker_process.memory_info().rss
+                        descendant_rss = 0
+                        for descendant in descendants:
+                            try:
+                                descendant_rss += descendant.memory_info().rss
+                            except psutil.Error:
+                                pass
+                        vm = psutil.virtual_memory()
+                        _append_jsonl_atomic(Path(resource_path), {
+                            "elapsed_s": round(elapsed, 3),
+                            "worker_pid": process.pid,
+                            "worker_rss_mb": round(worker_rss / (1024 * 1024), 3),
+                            "descendant_rss_mb": round(descendant_rss / (1024 * 1024), 3),
+                            "available_ram_mb": round(vm.available / (1024 * 1024), 3),
+                            "memory_percent": vm.percent,
+                            "cpu_percent": psutil.cpu_percent(interval=0.0),
+                            "worker_alive": process.is_alive(),
+                        })
+                    except Exception:
+                        pass
+            if elapsed >= max_seconds:
+                timeout_elapsed = elapsed
+                try:
+                    _terminate_process_tree(process.pid)
+                    _join_worker_verified(process, timeout=5.0)
+                except BaseException as exc:
                     raise _UnsafeProcessTermination(
                         process.pid,
-                        "worker remained alive after verified termination and kill fallback",
-                    )
-            except _UnsafeProcessTermination:
-                raise
-            except BaseException as exc:
+                        f"verified termination failed: "
+                        f"{type(exc).__name__}: {exc}",
+                    ) from exc
+                cleaned = True
+                durable_diagnostics = None
+                diagnostics_path = (
+                    cfg.get("runtime_context", {}).get("diagnostics_path")
+                    if isinstance(cfg.get("runtime_context"), dict)
+                    else None
+                )
+                if diagnostics_path:
+                    try:
+                        durable_diagnostics = json.loads(
+                            Path(diagnostics_path).read_text(encoding="utf-8")
+                        )
+                    except Exception:
+                        durable_diagnostics = None
+                raise _PilotTimeout(
+                    timeout_elapsed,
+                    max_minutes,
+                    worker_pid=process.pid,
+                    durable_diagnostics=durable_diagnostics,
+                )
+            try:
+                message = result_queue.get(timeout=0.05)
+                if message[0] == "log" and progress is not None:
+                    progress(message[1])
+                elif message[0] == "result":
+                    result = message[1]
+                elif message[0] == "error":
+                    error = {"error": message[1], "traceback": message[2]}
+            except queue.Empty:
+                pass
+
+        _join_worker_verified(process, timeout=5.0)
+        while True:
+            try:
+                message = result_queue.get(timeout=0.05)
+                if message[0] == "log" and progress is not None:
+                    progress(message[1])
+                elif message[0] == "result":
+                    result = message[1]
+                elif message[0] == "error":
+                    error = {"error": message[1], "traceback": message[2]}
+            except queue.Empty:
+                break
+
+        elapsed = time.perf_counter() - started
+        if elapsed >= max_seconds:
+            raise _PilotTimeout(elapsed, max_minutes, worker_pid=process.pid)
+        if error is not None:
+            raise RuntimeError(error["error"] + "\n" + error["traceback"])
+        if result is None:
+            raise RuntimeError(
+                f"Pilot protocol process exited without a result "
+                f"(exitcode={process.exitcode})")
+        cleaned = True
+        _close_worker_ipc(result_queue)
+        try:
+            process.close()
+        except (AttributeError, ValueError):
+            pass
+        return result, elapsed
+    except KeyboardInterrupt as exc:
+        try:
+            _cleanup_worker(process, result_queue)
+            cleaned = True
+        except BaseException as cleanup_exc:
+            raise _UnsafeProcessTermination(
+                process.pid,
+                f"parent interruption cleanup failed: "
+                f"{type(cleanup_exc).__name__}: {cleanup_exc}",
+            ) from exc
+        raise
+    except _PilotTimeout:
+        if not cleaned:
+            try:
+                _cleanup_worker(process, result_queue)
+            except BaseException as cleanup_exc:
                 raise _UnsafeProcessTermination(
                     process.pid,
-                    f"process-tree termination raised {type(exc).__name__}: {exc}",
-                ) from exc
-            durable_diagnostics = None
-            diagnostics_path = (
-                cfg.get("runtime_context", {}).get("diagnostics_path")
-                if isinstance(cfg.get("runtime_context"), dict)
-                else None
-            )
-            if diagnostics_path:
+                    f"timeout cleanup failed: "
+                    f"{type(cleanup_exc).__name__}: {cleanup_exc}",
+                ) from cleanup_exc
+        else:
+            _close_worker_ipc(result_queue)
+            try:
+                process.close()
+            except (AttributeError, ValueError):
+                pass
+        raise
+    except _UnsafeProcessTermination:
+        if not cleaned:
+            try:
+                _cleanup_worker(process, result_queue)
+            except BaseException:
+                pass
+        raise
+    except BaseException as exc:
+        try:
+            _cleanup_worker(process, result_queue)
+            cleaned = True
+        except BaseException as cleanup_exc:
+            if isinstance(exc, (KeyboardInterrupt, SystemExit)):
                 try:
-                    durable_diagnostics = json.loads(
-                        Path(diagnostics_path).read_text(encoding="utf-8")
-                    )
-                except Exception:
-                    durable_diagnostics = None
-            raise _PilotTimeout(
-                elapsed,
-                max_minutes,
-                worker_pid=process.pid,
-                durable_diagnostics=durable_diagnostics,
-            )
-        try:
-            message = result_queue.get(timeout=0.05)
-            if message[0] == "log" and progress is not None:
-                progress(message[1])
-            elif message[0] == "result":
-                result = message[1]
-            elif message[0] == "error":
-                error = {"error": message[1], "traceback": message[2]}
-        except queue.Empty:
-            pass
-
-    process.join(timeout=2.0)
-    while True:
-        try:
-            message = result_queue.get(timeout=0.05)
-            if message[0] == "log" and progress is not None:
-                progress(message[1])
-            elif message[0] == "result":
-                result = message[1]
-            elif message[0] == "error":
-                error = {"error": message[1], "traceback": message[2]}
-        except queue.Empty:
-            break
-
-    elapsed = time.perf_counter() - started
-    if elapsed >= max_seconds:
-        raise _PilotTimeout(elapsed, max_minutes, worker_pid=process.pid)
-    if error is not None:
-        raise RuntimeError(error["error"] + "\n" + error["traceback"])
-    if result is None:
-        raise RuntimeError(
-            f"Pilot protocol process exited without a result "
-            f"(exitcode={process.exitcode})")
-    return result, elapsed
+                    raise _UnsafeProcessTermination(
+                        process.pid,
+                        f"parent interruption cleanup failed: "
+                        f"{type(cleanup_exc).__name__}: {cleanup_exc}",
+                    ) from exc
+                except _UnsafeProcessTermination:
+                    raise
+            raise
+        raise
 
 
 def _rss_mb():
