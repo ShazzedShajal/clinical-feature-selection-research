@@ -153,6 +153,13 @@ def test_stale_recovery_racing_acquisitions_has_one_winner(tmp_path):
     stale = UnitLock(tmp_path, unit_identity(), attempt_identity="stale-attempt")
     stale.owner_pid = 999999999
     assert stale.acquire()[0]
+    stale_record = stale._read_owned_record()
+    stale_record["owner_process_identity"] = {
+        "pid": 999999999,
+        "create_time": 1.0,
+        "executable": "stale-owner",
+    }
+    stale._write_owned_record(stale_record)
     stale._close_owned_handle()
 
     barrier = threading.Barrier(3)
@@ -324,12 +331,95 @@ def test_worker_remains_alive_after_kill_fallback_is_unsafe(monkeypatch):
 
     monkeypatch.setattr(runner.multiprocessing, "get_context", lambda method: FakeContext())
     monkeypatch.setattr(runner, "_terminate_process_tree", lambda pid: None)
+    import psutil
+    monkeypatch.setattr(psutil, "pid_exists", lambda pid: True)
 
     with pytest.raises(runner._UnsafeProcessTermination, match="remained alive"):
         runner._run_protocol_with_timeout(
             "synthetic", None, None, None, 0, 0, None, None, {},
             max_minutes=0.0001,
         )
+
+
+def test_worker_pid_absence_after_timeout_is_verified_cleanup(monkeypatch):
+    runner = load_runner()
+
+    class FakeQueue:
+        def cancel_join_thread(self): pass
+        def close(self): pass
+        def join_thread(self): pass
+        def get(self, timeout=None):
+            raise queue.Empty
+
+    class FakeProcess:
+        pid = 424244
+        exitcode = None
+        def __init__(self, *args, **kwargs): self.alive = True
+        def start(self): pass
+        def is_alive(self): return self.alive
+        def join(self, timeout=None): pass
+        def terminate(self): pass
+        def kill(self): pass
+        def close(self): pass
+
+    class FakeContext:
+        Queue = staticmethod(FakeQueue)
+        Process = staticmethod(FakeProcess)
+
+    monkeypatch.setattr(runner.multiprocessing, "get_context", lambda method: FakeContext())
+    monkeypatch.setattr(runner, "_terminate_process_tree", lambda pid: None)
+    import psutil
+    monkeypatch.setattr(psutil, "pid_exists", lambda pid: False)
+
+    with pytest.raises(runner._PilotTimeout):
+        runner._run_protocol_with_timeout(
+            "synthetic", None, None, None, 0, 0, None, None, {},
+            max_minutes=0.0001,
+        )
+
+
+@pytest.mark.parametrize(
+    "payload,expected_status,expected_complete",
+    [
+        ({"complete": True, "status": "ok"}, "ok", True),
+        ({"complete": False, "status": "ok"}, "failed", False),
+        ({"complete": True, "status": "failed"}, "failed", False),
+    ],
+)
+def test_synthetic_result_fail_closed_in_artifact_and_lifecycle(
+        payload, expected_status, expected_complete, monkeypatch, tmp_path):
+    runner = load_runner()
+    lifecycle_root = tmp_path / "lifecycle"
+    lock_root = tmp_path / "locks"
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir()
+
+    monkeypatch.setattr(runner, "load_dataset", lambda *args: (object(), object(), []))
+    monkeypatch.setattr(
+        runner,
+        "run_outer_fold_protocol",
+        lambda *args, **kwargs: dict(payload),
+    )
+
+    out_path = tmp_path / "results" / "primary" / "synthetic" / "r0_f0.json"
+    result = runner.run_unit(
+        "primary", "synthetic", 0, 0, [0], [1],
+        {"alpha_primary": 0.95},
+        out_path, log_dir, True,
+        lifecycle_root=lifecycle_root,
+        lock_root=lock_root,
+        worker_id=None,
+    )
+
+    assert result["status"] == expected_status
+    assert out_path.exists()
+    artifact = json.loads(out_path.read_text(encoding="utf-8"))
+    assert artifact["complete"] is expected_complete
+    assert artifact["status"] == expected_status
+
+    lifecycle_file = lifecycle_root / "primary__synthetic__r0__f0__a095.json"
+    lifecycle = json.loads(lifecycle_file.read_text(encoding="utf-8"))
+    assert lifecycle["state"] == ("COMPLETED" if expected_status == "ok" else "FAILED")
 
 
 def test_repeated_cleanup_calls_are_idempotent(monkeypatch):

@@ -24,7 +24,7 @@ def test_runner_dispatches_protocol(monkeypatch, tmp_path):
 
     def fake_protocol(*args, **kwargs):
         called["protocol"] = True
-        return {"selected_mask": ["a"]}
+        return {"selected_mask": ["a"], "complete": True, "status": "ok"}
 
     monkeypatch.setattr(runner, "run_outer_fold_protocol", fake_protocol)
     out = tmp_path / "unit.json"

@@ -247,6 +247,79 @@ def process_alive(pid: int) -> tuple[str, bool]:
         return f"ambiguous_{name}", False
 
 
+def capture_process_identity(pid: int) -> dict | None:
+    """Capture the fields needed to distinguish a stopped owner from PID reuse."""
+    if not isinstance(pid, int) or pid <= 0:
+        return None
+    try:
+        import psutil
+        process = psutil.Process(pid)
+        return {
+            "pid": int(pid),
+            "create_time": float(process.create_time()),
+            "executable": str(process.exe()),
+        }
+    except ImportError:
+        return None
+    except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+        return None
+    except Exception:
+        return None
+
+
+def process_identity_matches(record: dict | None, pid: int) -> bool:
+    if not isinstance(record, dict):
+        return False
+    if record.get("pid") != pid:
+        return False
+    try:
+        import psutil
+        process = psutil.Process(pid)
+        if process.status() == psutil.STATUS_ZOMBIE:
+            return False
+        if abs(float(process.create_time()) - float(record["create_time"])) > 1e-3:
+            return False
+        if record.get("executable") and str(record["executable"]) != str(process.exe()):
+            return False
+        return True
+    except ImportError:
+        return False
+    except Exception:
+        return False
+
+
+def infer_staging_root(out_path: str | Path, repository_root: str | Path,
+                       exp: str, ds: str, results_root: str | Path | None = None) -> Path | None:
+    """Infer the worker staging root only from an explicit canonical layout."""
+    out_path = Path(out_path).resolve()
+    repository_root = Path(repository_root).resolve()
+
+    if results_root is not None:
+        return Path(results_root).resolve().parent
+
+    local_results = repository_root / "experiments" / "results_raw"
+    try:
+        out_path.relative_to(local_results.resolve())
+        return (repository_root / "experiments").resolve()
+    except ValueError:
+        pass
+
+    matches = []
+    for candidate in out_path.parents:
+        if candidate.name != "results":
+            continue
+        try:
+            relative = out_path.relative_to(candidate)
+        except ValueError:
+            continue
+        parts = relative.parts
+        if len(parts) == 3 and parts[0] == str(exp) and parts[1] == str(ds):
+            matches.append(candidate.parent)
+    if len(matches) == 1:
+        return matches[0].resolve()
+    return None
+
+
 class UnitLock:
     def __init__(self, lock_root: Path, identity: tuple, attempt_identity: str | None = None):
         self.path = lock_path(Path(lock_root), identity)
@@ -286,6 +359,7 @@ class UnitLock:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         record = {
             "owner_pid": self.owner_pid,
+            "owner_process_identity": capture_process_identity(self.owner_pid),
             "attempt_identity": self.attempt_identity,
             "unit_identity": list(self.identity),
             "acquired_at": utc_now(),
@@ -398,8 +472,15 @@ class UnitLock:
         if not self._existing_identity_matches(identity) or not isinstance(attempt, str):
             self._close_owned_handle()
             return False, "manual_recovery_identity_mismatch", existing
+        owner_identity = existing.get("owner_process_identity")
+        if not isinstance(owner_identity, dict) or owner_identity.get("pid") != pid:
+            self._close_owned_handle()
+            return False, "manual_recovery_owner_process_identity_missing", existing
         status, alive = process_alive(pid)
         if alive:
+            if not process_identity_matches(owner_identity, pid):
+                self._close_owned_handle()
+                return False, "manual_recovery_owner_process_identity_mismatch", existing
             self._close_owned_handle()
             return False, f"live_owner_{status}", existing
         if status != "dead":
@@ -644,7 +725,10 @@ class UnitLock:
 def update_lifecycle(lifecycle_root: Path, identity: tuple, state: str,
                      attempt: int, attempt_identity: str, process_id: int | None = None,
                      reason: str | None = None, start_timestamp: str | None = None,
-                     heartbeat_timestamp: str | None = None) -> dict:
+                     heartbeat_timestamp: str | None = None,
+                     result_path: str | None = None,
+                     log_path: str | None = None,
+                     staging_root: str | None = None) -> dict:
     if state not in LIFECYCLE_STATES:
         raise ValueError(f"Unknown lifecycle state: {state}")
     path = lifecycle_path(Path(lifecycle_root), identity)
@@ -661,6 +745,16 @@ def update_lifecycle(lifecycle_root: Path, identity: tuple, state: str,
         "last_heartbeat_timestamp": heartbeat_timestamp or utc_now(),
     })
     record["start_timestamp"] = start_timestamp or previous.get("start_timestamp") or utc_now()
+    if process_id is not None:
+        process_identity = capture_process_identity(process_id)
+        if process_identity is not None:
+            record["process_identity"] = process_identity
+    if result_path is not None:
+        record["result_path"] = str(Path(result_path).resolve())
+    if log_path is not None:
+        record["log_path"] = str(Path(log_path).resolve())
+    if staging_root is not None:
+        record["staging_root"] = str(Path(staging_root).resolve())
     if state in {"COMPLETED", "FAILED", "TIMEOUT", "INTERRUPTED"}:
         record["end_timestamp"] = utc_now()
     if reason is not None:

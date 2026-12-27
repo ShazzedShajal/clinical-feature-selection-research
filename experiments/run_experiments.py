@@ -32,6 +32,34 @@ from pathlib import Path, PurePath
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+
+def _manifest_path(path: Path, root: Path = ROOT) -> str:
+    """Return a stable manifest path without changing an external staging path."""
+    path = Path(path)
+    try:
+        return path.resolve().relative_to(Path(root).resolve()).as_posix()
+    except ValueError:
+        return str(path.resolve())
+
+
+def _normalize_synthetic_protocol_result(res: dict) -> tuple[dict, bool]:
+    """Fail closed if a synthetic protocol payload is incomplete or failed."""
+    payload = dict(res) if isinstance(res, dict) else {}
+    status = str(payload.get("status", "")).lower()
+    complete = payload.get("complete") is True
+    failed_status = status in {"failed", "timeout", "interrupted"}
+    valid = complete and not failed_status and "error" not in payload
+    if valid:
+        payload["complete"] = True
+        payload["status"] = "ok"
+        return payload, True
+
+    reason = payload.get("error") or "Synthetic protocol result is incomplete"
+    payload["complete"] = False
+    payload["status"] = "failed"
+    payload["error"] = str(reason)
+    return payload, False
+
 import numpy as np
 import pandas as pd
 import yaml
@@ -62,6 +90,7 @@ from src.execution.crash_safe import (
     detect_abandoned_running,
     find_orphan_temporaries,
     identity_tuple,
+    infer_staging_root,
     process_alive,
     read_json,
     strict_identity_matches,
@@ -241,6 +270,14 @@ def run_unit(exp, ds, rep, fold, tr, te, cfg, out_path, log_dir, synthetic,
             if reason is not None:
                 kwargs["reason"] = reason
             kwargs["process_id"] = os.getpid() if process_id is None else process_id
+            kwargs["result_path"] = str(out_path)
+            kwargs["log_path"] = str(logf)
+            if worker_id:
+                staging_root = infer_staging_root(
+                    out_path, ROOT, exp, ds, results_root,
+                )
+                if staging_root is not None:
+                    kwargs["staging_root"] = str(staging_root)
             update_lifecycle(
                 lifecycle_root, identity, state, attempt,
                 attempt_identity, **kwargs,
@@ -331,6 +368,10 @@ def run_unit(exp, ds, rep, fold, tr, te, cfg, out_path, log_dir, synthetic,
                     )
                     res["fold_runtime_s"] = time.perf_counter() - fold_t0
 
+                synthetic_result_valid = True
+                if effective_synthetic:
+                    res, synthetic_result_valid = _normalize_synthetic_protocol_result(res)
+
                 seed_info = res.get("runtime_instrumentation", {}).get("seed_information", {})
                 seed_provenance = None
                 if not effective_synthetic and ds in {"early_diabetes_uci_529", "cleveland_uci_45"}:
@@ -339,7 +380,11 @@ def run_unit(exp, ds, rep, fold, tr, te, cfg, out_path, log_dir, synthetic,
                         seed_info["inner_seed"], seed_info["mi_seed"],
                     )
                 res.update(
-                    experiment=exp, complete=True, config=cfg,
+                    experiment=exp,
+                    complete=(res.get("complete") is True
+                              and str(res.get("status", "")).lower() not in
+                              {"failed", "timeout", "interrupted"}),
+                    config=cfg,
                     config_fingerprint=configuration_fingerprint(),
                     dataset_provenance=dataset_provenance_record,
                     seed_provenance=seed_provenance,
@@ -350,6 +395,8 @@ def run_unit(exp, ds, rep, fold, tr, te, cfg, out_path, log_dir, synthetic,
                         "git_commit": git_commit,
                         "runtime_identity": runtime_identity,
                         "staging_mode": bool(worker_id),
+                        "result_path": str(out_path.resolve()),
+                        "result_manifest_path": _manifest_path(out_path),
                     },
                 )
                 if effective_synthetic:
@@ -359,7 +406,30 @@ def run_unit(exp, ds, rep, fold, tr, te, cfg, out_path, log_dir, synthetic,
                     except FileExistsError:
                         commit_reason = "synthetic_destination_already_exists"
                     logf.write_text("\n".join(lines))
-                    result = dict(status="ok", seconds=time.perf_counter() - t0)
+                    if synthetic_result_valid:
+                        completed_error = safe_lifecycle("COMPLETED", commit_reason)
+                        if completed_error is not None:
+                            safe_lifecycle("FAILED", f"COMPLETED lifecycle update failed: {completed_error}")
+                            result = dict(
+                                status="failed",
+                                seconds=time.perf_counter() - t0,
+                                reason=f"COMPLETED lifecycle update failed: {completed_error}",
+                            )
+                        else:
+                            result = dict(status="ok", seconds=time.perf_counter() - t0)
+                    else:
+                        failed_reason = str(res.get("error", "Synthetic protocol result is incomplete"))
+                        safe_lifecycle("FAILED", failed_reason)
+                        logf.write_text(
+                            (logf.read_text(encoding="utf-8") + "\n" if logf.exists() else "")
+                            + failed_reason,
+                            encoding="utf-8",
+                        )
+                        result = dict(
+                            status="failed",
+                            seconds=time.perf_counter() - t0,
+                            reason=failed_reason,
+                        )
                 else:
                     committed, commit_reason = atomic_commit_or_preserve_valid(
                         out_path,
@@ -1189,10 +1259,6 @@ def _close_worker_ipc(result_queue):
         result_queue.close()
     except BaseException:
         pass
-    try:
-        result_queue.join_thread()
-    except BaseException:
-        pass
 
 
 def _join_worker_verified(process, timeout=5.0):
@@ -1242,6 +1308,16 @@ def _join_worker_verified(process, timeout=5.0):
                     f"{type(exc).__name__}: {exc}"
                 ) from exc
     else:
+        try:
+            import psutil
+            if not psutil.pid_exists(pid):
+                try:
+                    process.close()
+                except (AttributeError, ValueError):
+                    pass
+                return
+        except ImportError:
+            pass
         raise RuntimeError(
             f"worker PID {pid} remained alive after join, terminate, and kill fallbacks "
             f"(exitcode={getattr(process, 'exitcode', None)!r})"
@@ -2048,7 +2124,13 @@ def reconcile_canonical_units(results_root: Path, manifest_path: Path,
                     action = "manual_recovery_live_owner"
                     status = "manual_recovery"
                 elif owner_status == "dead":
-                    action = "retry_abandoned_running"
+                    owner_identity = lifecycle.get("process_identity")
+                    if (isinstance(owner_identity, dict)
+                            and owner_identity.get("pid") == lifecycle.get("process_id")):
+                        action = "retry_abandoned_running"
+                    else:
+                        action = "manual_recovery_unverified_owner"
+                        status = "manual_recovery"
                 else:
                     action = "manual_recovery_ambiguous_owner"
                     status = "manual_recovery"
@@ -2097,9 +2179,18 @@ def reconcile_canonical_units(results_root: Path, manifest_path: Path,
                             action = "manual_recovery"
                 else:
                     lock_owner_status, alive = process_alive(lock_record.get("owner_pid"))
-                    lock_status = "live_owner" if alive else (
-                        "stale_owner" if lock_owner_status == "dead" else "manual_recovery"
-                    )
+                    owner_identity = lock_record.get("owner_process_identity")
+                    if alive:
+                        lock_status = "live_owner"
+                    elif lock_owner_status == "dead":
+                        if (isinstance(owner_identity, dict)
+                                and owner_identity.get("pid") == lock_record.get("owner_pid")):
+                            lock_status = "stale_owner"
+                        else:
+                            lock_status = "manual_recovery"
+                            lock_owner_status = "owner_process_identity_missing"
+                    else:
+                        lock_status = "manual_recovery"
                 if lock_status == "live_owner" and status != "completed_valid_skip":
                     action = "manual_recovery_live_owner"
                 elif lock_status.startswith("manual_recovery"):
@@ -2524,7 +2615,7 @@ def main():
                                 "result_file", "finished_at"]); new = False
                 for u, r in zip(batch, res):
                     w.writerow([u[0], u[1], u[2], u[3], r["status"], round(r["seconds"], 1), cfg_hash,
-                                str(u[7].relative_to(ROOT)), dt.datetime.now().isoformat(timespec="seconds")])
+                                _manifest_path(u[7]), dt.datetime.now().isoformat(timespec="seconds")])
                     print(f"{u[0]} {u[1]} r{u[2]} f{u[3]}: {r['status']} {r['seconds']:.0f}s", flush=True)
             i += a.n_jobs
 

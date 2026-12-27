@@ -64,6 +64,44 @@ def test_output_directory_isolation_and_assignment_hash(tmp_path):
     assert sha256_file(first["assignment"]) != sha256_file(second["assignment"])
 
 
+def test_external_staging_manifest_path_and_local_path(tmp_path):
+    from experiments.run_experiments import ROOT, _manifest_path
+
+    external = tmp_path / "Colab2_Staging" / "worker_1" / "results" / "primary" / "dataset" / "r0_f1.json"
+    assert _manifest_path(external) == str(external.resolve())
+
+    local = ROOT / "experiments" / "results_raw" / "primary" / "dataset" / "r0_f1.json"
+    assert _manifest_path(local) == "experiments/results_raw/primary/dataset/r0_f1.json"
+
+
+def test_infer_staging_root_external_and_local_layouts(tmp_path):
+    from src.execution.crash_safe import infer_staging_root
+
+    repository_root = tmp_path / "repository"
+    local_out = (
+        repository_root / "experiments" / "results_raw" / "primary"
+        / "early_diabetes_uci_529" / "r0_f1.json"
+    )
+    assert infer_staging_root(
+        local_out, repository_root, "primary", "early_diabetes_uci_529",
+    ) == (repository_root / "experiments").resolve()
+
+    external_root = tmp_path / "drive" / "worker_1"
+    external_out = (
+        external_root / "results" / "primary"
+        / "early_diabetes_uci_529" / "r0_f1.json"
+    )
+    assert infer_staging_root(
+        external_out, repository_root, "primary", "early_diabetes_uci_529",
+    ) == external_root.resolve()
+
+    explicit_results = external_root / "results"
+    assert infer_staging_root(
+        external_out, repository_root, "primary", "early_diabetes_uci_529",
+        explicit_results,
+    ) == external_root.resolve()
+
+
 def test_partial_and_duplicate_staged_results_are_not_merged(tmp_path):
     from src.execution.parallel_staging import merge_staged_results
 
