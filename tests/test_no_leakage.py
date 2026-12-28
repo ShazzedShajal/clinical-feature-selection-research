@@ -30,15 +30,50 @@ def test_outer_test_corruption_does_not_change_selection():
     assert len(r1["shap"]) == 8
 
 
-def test_protocol_nested_workflow_smoke():
+def test_protocol_nested_workflow_smoke(monkeypatch):
+    import src.evaluation.nested_cv as nested_cv
+    import src.feature_selection.fitness as fitness_module
+
     X, y, ft = make_mixed(n=120, n_num=6, n_cat=4, n_informative=6, seed=8)
     idx = np.arange(120); te = idx[::5]; tr = np.setdiff1d(idx, te)
     cfg = dict(global_seed=7, inner_splits=3, fitness_splits=3,
-               fitness_n_estimators=10, optimizers=["bpso", "bgwo", "bga"],
+               fitness_n_estimators=50, optimizers=["bpso", "bgwo", "bga"],
                alpha_primary=0.95, optimizer_runs=1, budget=12, pop=4,
-               inner_validation_rf_trees=300, final_rf_trees=300)
+               inner_validation_rf_trees=50, final_rf_trees=50)
+    observed_trees = {"fitness": [], "validation_and_final": []}
+    original_fitness_factory = nested_cv.make_fitness_classifier
+    original_evaluator_fitness_factory = fitness_module.make_fitness_classifier
+    original_final_factory = nested_cv.make_final
+
+    def recording_fitness_factory(seed, n_estimators=300, n_jobs=1):
+        observed_trees["fitness"].append(n_estimators)
+        return original_fitness_factory(seed, n_estimators, n_jobs)
+
+    def recording_evaluator_fitness_factory(seed, n_estimators=300, n_jobs=1):
+        observed_trees["fitness"].append(n_estimators)
+        return original_evaluator_fitness_factory(seed, n_estimators, n_jobs)
+
+    def recording_final_factory(name, seed, n_estimators=None):
+        model = original_final_factory(name, seed, n_estimators)
+        if name == "random_forest":
+            observed_trees["validation_and_final"].append(
+                model.get_params()["n_estimators"]
+            )
+        return model
+
+    monkeypatch.setattr(nested_cv, "make_fitness_classifier", recording_fitness_factory)
+    monkeypatch.setattr(
+        fitness_module,
+        "make_fitness_classifier",
+        recording_evaluator_fitness_factory,
+    )
+    monkeypatch.setattr(nested_cv, "make_final", recording_final_factory)
     r = run_outer_fold_protocol("syn", X, y, ft, 0, 0, tr, te, cfg,
                                 log=lambda *a: None)
+    assert set(observed_trees["fitness"]) == {50}
+    assert set(observed_trees["validation_and_final"]) == {50}
+    assert {row["n_estimators"] for row in r["optimizer_runs"]} == {50}
+    assert {row["n_estimators"] for row in r["inner_validation"]} == {50}
     assert r["selected_optimizer"] in cfg["optimizers"]
     assert r["selected_mask"]
     assert r["outer_run_requests"]
@@ -61,9 +96,9 @@ def test_protocol_eight_method_dispatch_smoke():
     X, y, ft = make_mixed(n=120, n_num=6, n_cat=4, n_informative=6, seed=8)
     idx = np.arange(120); te = idx[::5]; tr = np.setdiff1d(idx, te)
     cfg = dict(global_seed=7, inner_splits=3, fitness_splits=3,
-               fitness_n_estimators=10, optimizers=["bpso", "bgwo", "bga"],
+               fitness_n_estimators=50, optimizers=["bpso", "bgwo", "bga"],
                alpha_primary=0.95, optimizer_runs=1, budget=12, pop=4,
-               inner_validation_rf_trees=300, final_rf_trees=300)
+               inner_validation_rf_trees=50, final_rf_trees=50)
     r = run_outer_fold_protocol("synthetic", X, y, ft, 0, 0, tr, te, cfg,
                                 log=lambda *a: None)
     methods = {m["method"] for m in r["metrics"]}
@@ -75,9 +110,9 @@ def test_protocol_split_manifests_cover_outer_inner_fitness():
     X, y, ft = make_mixed(n=120, n_num=6, n_cat=4, n_informative=6, seed=8)
     idx = np.arange(120); te = idx[::5]; tr = np.setdiff1d(idx, te)
     cfg = dict(global_seed=7, inner_splits=3, fitness_splits=3,
-               fitness_n_estimators=10, optimizers=["bpso", "bgwo", "bga"],
+               fitness_n_estimators=50, optimizers=["bpso", "bgwo", "bga"],
                alpha_primary=0.95, optimizer_runs=1, budget=12, pop=4,
-               inner_validation_rf_trees=300, final_rf_trees=300)
+               inner_validation_rf_trees=50, final_rf_trees=50)
     r = run_outer_fold_protocol("synthetic", X, y, ft, 0, 0, tr, te, cfg,
                                 log=lambda *a: None)
     manifests = r["split_manifests"]
@@ -165,9 +200,9 @@ def test_protocol_serialization_to_analysis():
     X, y, ft = make_mixed(n=120, n_num=6, n_cat=4, n_informative=6, seed=8)
     idx = np.arange(120); te = idx[::5]; tr = np.setdiff1d(idx, te)
     cfg = dict(global_seed=7, inner_splits=3, fitness_splits=3,
-               fitness_n_estimators=10, optimizers=["bpso", "bgwo", "bga"],
+               fitness_n_estimators=50, optimizers=["bpso", "bgwo", "bga"],
                alpha_primary=0.95, optimizer_runs=1, budget=12, pop=4,
-               inner_validation_rf_trees=300, final_rf_trees=300)
+               inner_validation_rf_trees=50, final_rf_trees=50)
     r = run_outer_fold_protocol("synthetic", X, y, ft, 0, 0, tr, te, cfg,
                                 log=lambda *a: None)
     r.update(experiment="primary", complete=True, config=cfg)

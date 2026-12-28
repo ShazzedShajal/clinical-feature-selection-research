@@ -125,6 +125,17 @@ def test_exact_300_request_stop(name):
 
 
 @pytest.mark.parametrize("name", ["bpso", "bgwo", "bga"])
+def test_compact_100_request_budget_includes_initial_population(name):
+    evr = CountingEvaluator(budget=100)
+    result = OPTIMIZERS[name](evr, seed=11, pop=10)
+    assert request_batches(evr, pop=10)[0] == 10
+    assert evr.n_requests == 100
+    assert result["n_requests"] == 100
+    assert result["n_requests"] == result["n_unique"] + result["n_cache_hits"]
+    assert result["stop_reason"] == "budget"
+
+
+@pytest.mark.parametrize("name", ["bpso", "bgwo", "bga"])
 def test_partial_final_batch_does_not_overshoot(name):
     evr = CountingEvaluator(budget=25)
     result = OPTIMIZERS[name](evr, seed=11, pop=20)

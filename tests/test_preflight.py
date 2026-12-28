@@ -10,6 +10,13 @@ from src.splits import partition_fingerprint, split_manifest_row
 from src.data.cleveland import CLEVELAND_SHA256, load_cleveland_raw, verify_cleveland_checksum
 
 
+def synthetic_diabetes_frame():
+    X, y, _ = make_mixed(n=180, seed=3)
+    frame = X.copy()
+    frame["class"] = y
+    return pd.concat([frame, frame.iloc[:12]], ignore_index=True)
+
+
 def test_predictor_tuple_preflight_synthetic():
     X, y, _ = make_mixed(n=180, seed=3)
     df = X.copy()
@@ -32,13 +39,14 @@ def test_split_manifest_row_has_stable_partition_hashes():
     assert set(row["diabetes_group_keys"]) == {"train", "validation"}
 
 
-def test_diabetes_nested_preflight_real_file():
-    df = pd.read_csv("data/raw/Diabetes/diabetes_data_upload.csv")
+def test_diabetes_nested_preflight_synthetic_groups():
+    df = synthetic_diabetes_frame()
     target = "class"
     predictors = [c for c in df.columns if c != target]
     result = diabetes_nested_preflight(df, target, predictors)
-    assert result.details["n_rows"] == 520
-    assert result.details["n_groups"] == 251
+    assert result.details["n_rows"] == 192
+    assert result.details["n_groups"] == 180
+    assert result.feasible
 
 
 def test_cleveland_official_preflight():
@@ -62,7 +70,7 @@ def test_cleveland_local_source_checksum_and_raw_target():
 
 
 def test_diabetes_repeated_nested_preflight():
-    df = pd.read_csv("data/raw/Diabetes/diabetes_data_upload.csv")
+    df = synthetic_diabetes_frame()
     result = diabetes_repeated_nested_preflight(
         df, "class", [c for c in df.columns if c != "class"])
     assert result.feasible

@@ -35,7 +35,7 @@ htmlcov/
 Thumbs.db
 
 # Raw datasets - download separately from official UCI sources
-/data/raw/
+# /data/raw/
 
 # Temporary experiment logs
 /experiments/logs/

@@ -70,6 +70,15 @@ def _result(tr, ev, name, params, stop_reason):
         cache_key = ev._key(tr.best_x)
     else:
         cache_key = np.packbits(tr.best_x).tobytes()
+    if hasattr(ev, "repair_effective"):
+        effective_feature_counts = [
+            int(ev.repair_effective(tr.best_x, fold).sum())
+            for fold in range(len(ev.inner_folds))
+        ]
+    elif hasattr(ev, "full_mask"):
+        effective_feature_counts = [int(ev.full_mask(tr.best_x).sum())]
+    else:
+        effective_feature_counts = [int(np.asarray(tr.best_x, dtype=bool).sum())]
     rf_times = getattr(ev, "rf_fit_times_s", [])
     candidate_times = getattr(ev, "candidate_eval_times_s", [])
     cache_lookup_times = getattr(ev, "cache_lookup_times_s", [])
@@ -82,6 +91,8 @@ def _result(tr, ev, name, params, stop_reason):
     total_aggregation = float(sum(aggregation_times))
     return {"optimizer": name, "best_mask": tr.best_x, "best_fitness": float(tr.best_f),
             "best_inner_mcc": float(ev.cache[cache_key][1]),
+            "best_effective_features_mean": float(np.mean(effective_feature_counts)),
+            "p_total": int(getattr(ev, "p_total", getattr(ev, "m", len(tr.best_x)))),
             "n_evals": ev.n_evals, "n_requests": ev.n_requests,
             "n_unique": ev.n_unique, "n_cache_hits": ev.n_cache_hits,
             "n_classifier_fits": ev.n_classifier_fits, "n_degenerate_mcc": ev.n_degenerate,

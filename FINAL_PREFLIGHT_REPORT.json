@@ -1,0 +1,200 @@
+{
+  "report_version": 3,
+  "date": "2026-12-28",
+  "experiment": "diabetes_compact_v1",
+  "verdict": "NOT_READY",
+  "scope": {
+    "independent_final_preflight": true,
+    "full_experiment_launched": false,
+    "production_units_executed": 0,
+    "diagnostic_units_launched": 0,
+    "real_outer_test_observations_or_labels_loaded_or_evaluated": false,
+    "dataset_file_bytes_hashed_only": true,
+    "historical_result_payloads_opened": false,
+    "historical_outputs_modified_deleted_or_merged": false,
+    "commit_created": false,
+    "push_performed": false
+  },
+  "critical_blockers": [
+    {
+      "id": "outer_fold_authorization_marker_bypass",
+      "finding": "run_outer_fold_protocol only requires a permit when compact_protocol_id is supplied. With compact dataset/runtime settings but compact protocol marker fields omitted, the authorization helper returns without requiring a permit.",
+      "independent_probe": "Synthetic spy reached fold preprocessing with no permit after omitting the compact markers; execution was stopped before model fitting or outer-test evaluation.",
+      "impact": "Direct calls can bypass the run-level capability and permit gates for compact fold execution.",
+      "required_action": "Make the compact fold boundary fail closed even when marker fields are missing; add a regression test that proves the production executor is not reached."
+    },
+    {
+      "id": "compact_primary_metric_ambiguous",
+      "finding": "The general methodology names MCC primary in the legacy protocol, while the compact protocol calls several row-level metrics primary and does not explicitly bind a single primary endpoint to this experiment.",
+      "impact": "The compact experiment's primary reporting decision is not independently established.",
+      "required_action": "Obtain explicit methodology/reporting approval; do not infer or silently choose the compact primary metric."
+    }
+  ],
+  "authorization": {
+    "checked_in_yaml_value": false,
+    "runner_requires_explicit_yaml_true": true,
+    "runner_requires_fresh_one_use_capability": true,
+    "missing_false_or_malformed_yaml_rejected_on_runner_path": true,
+    "reused_capability_rejected": true,
+    "cli_confirmation_required_and_propagated": true,
+    "diagnostic_gate_available_without_production_capability": true,
+    "permit_limits_repeat_zero_sequential_folds_zero_through_four_when_marker_present": true,
+    "direct_runner_rejected_execution_reaches_data_loader_or_fold_executor": false,
+    "outer_fold_orchestrator_always_requires_permit": false,
+    "alternate_direct_call_bypass_reproduced": true,
+    "bypass_probe_started_model_fit_or_outer_test_evaluation": false
+  },
+  "aggregation": {
+    "reconstructs_fold_metrics_from_predictions": true,
+    "row_level_metrics": [
+      "mcc",
+      "f1",
+      "sensitivity",
+      "specificity",
+      "precision",
+      "accuracy",
+      "brier"
+    ],
+    "row_level_rule": "recompute from pooled out-of-fold predictions",
+    "observation_coverage": "each expected row index exactly once",
+    "ranking_metrics": {
+      "metrics": [
+        "roc_auc",
+        "average_precision"
+      ],
+      "rule": "unweighted mean of defined outer-fold values",
+      "pooled_ranking_metrics": "not reported"
+    },
+    "undefined_fold_metrics": "undefined ranking values are excluded; defined-fold count is recorded",
+    "fold_summaries": "unweighted mean and sample SD with ddof=1; SD null with fewer than two defined values",
+    "method_consistency": "same aggregation function for all eight methods",
+    "aggregate_reproduced_from_fold_outputs": true,
+    "checksum_and_modified_aggregate_detection": "synthetic positive and negative tests passed",
+    "real_run_validator_invoked": false,
+    "reason_real_run_validator_not_invoked": "It loads real dataset rows and validates predictions against held-out labels."
+  },
+  "primary_metric_methodology": {
+    "legacy_methodology_declares_mcc_primary": true,
+    "compact_protocol_singular_primary_explicit": false,
+    "status": "unresolved reporting/methodology decision for the active compact protocol"
+  },
+  "protocol": {
+    "dataset_id": "early_diabetes_uci_529",
+    "dataset_path": "data/raw/Diabetes/diabetes_data_upload.csv",
+    "expected_dataset_sha256": "7889d9d0beb7dd1ccc58da99f72763f16afb259b5dbbaa086f8195366ff66137",
+    "observed_dataset_sha256": "7889d9d0beb7dd1ccc58da99f72763f16afb259b5dbbaa086f8195366ff66137",
+    "dataset_rows_or_labels_loaded": false,
+    "outer_cv": "5 folds x 1 repeat",
+    "inner_folds": 3,
+    "fitness_folds": 2,
+    "methods": [
+      "ALL",
+      "MI",
+      "BPSO",
+      "BGWO",
+      "BGA",
+      "MI+BPSO",
+      "MI+BGWO",
+      "MI+BGA"
+    ],
+    "optimizer_runs_per_context": 2,
+    "candidate_requests_per_optimizer_run": 100,
+    "population_size": 10,
+    "random_forest_trees": {
+      "fitness": 50,
+      "inner_validation": 50,
+      "final_outer_fold": 50
+    },
+    "alpha": 0.95,
+    "objective": "0.95 * (1 - mean fitness-fold MCC) + 0.05 * mean effective selected features / p; lower is better; p=16",
+    "mutual_information_eligibility": "top ceil(p/2), trained on training-side data; hybrid fitness eligibility is fold-local",
+    "candidate_repair": "empty candidates repaired; empty effective hybrid masks repaired with eligible MI-ranked feature",
+    "cache": "candidate result cache per evaluator/run; cache hit consumes request; fitted-model cache disabled",
+    "seeds": "deterministic CRC32 of pipe-joined seed components",
+    "run_selection": "outer-training lower fitness, then smaller selected subset, then earlier run",
+    "group_splitting": "identical predictor profiles group-confined at outer, inner and fitness split levels",
+    "preprocessing": "fit on each training partition only; held-out data transform-only after finalization at outer level",
+    "shap": "post-selection TreeExplainer explanation only; 8 computations per fold",
+    "metric_definitions": "positive class 1; probability threshold 0.5; sklearn step-wise average precision"
+  },
+  "configuration_validator_coverage_gap": {
+    "current_yaml_runtime_value_mismatch_found": false,
+    "fields_not_fully_pinned_by_validate_compact_config": [
+      "mutual_information_eligibility declaration",
+      "objective formula text",
+      "some SHAP aggregation details"
+    ],
+    "impact": "Current values match inspected code, but changes to these descriptive fields may not be rejected at config load."
+  },
+  "execution_safety": {
+    "run_directory": "unique timestamp and UUID under experiments/diabetes_compact_v1_runs",
+    "exclusive_lock": true,
+    "existing_or_stale_lock": "fails closed; no automatic recovery",
+    "current_compact_lock_present": false,
+    "atomic_result_and_manifest_json": "same-directory temporary file, fsync, os.replace",
+    "manifest_checksum_sidecar_write": "separate non-atomic write; mismatch fails validation after interrupted update",
+    "manifest_schema": 2,
+    "incomplete_run_rejected": true,
+    "unexpected_json_artifacts_rejected": true,
+    "legacy_output_isolation": "compact validator enforces compact output root, identity, status and artifact inventory; legacy result roots remain separate",
+    "windows_paths": "pathlib and same-directory os.replace used; Windows source inspection and current-platform checks passed",
+    "colab_filesystem": "not tested; no explicit Colab mount or persistence integration in compact runner",
+    "historical_compact_runs": {
+      "count": 4,
+      "all_diagnostic": true,
+      "tree_count_metadata": 100,
+      "statuses": {
+        "diagnostic_complete": 3,
+        "failed_validation": 1
+      },
+      "manifest_sidecars_valid": 4,
+      "result_payloads_opened": false,
+      "modified_or_merged": false
+    },
+    "production_run_found": false
+  },
+  "workload": {
+    "outer_units": 5,
+    "optimizer_method_contexts": 120,
+    "optimizer_runs": 240,
+    "maximum_candidate_requests": 24000,
+    "maximum_fitness_rf_fits": 48000,
+    "actual_fitness_rf_fit_formula": "2 * unique candidate cache misses",
+    "inner_validation_rf_fits": 210,
+    "final_rf_fits": 40,
+    "maximum_total_rf_fits": 48250,
+    "shap_computations": 40,
+    "reliable_full_budget_benchmark_exists": false,
+    "prior_diagnostic_extrapolations_minutes": {
+      "stage_scaled": 56,
+      "conservative": 141,
+      "verified_or_guaranteed": false
+    }
+  },
+  "validation": {
+    "focused_command": "python -m pytest -p no:cacheprovider -q tests/test_compact_authorization_and_aggregation.py tests/test_compact_protocol.py tests/test_no_leakage.py tests/test_preflight.py",
+    "focused_result": "47 passed, 3 existing synthetic-statistics warnings, 869.76s",
+    "full_suite_command": "python -m pytest -p no:cacheprovider -q",
+    "full_suite_result": "250 passed, 3 existing synthetic-statistics warnings, 997.89s",
+    "compile_command": "python -m compileall -q src experiments tests",
+    "compile_result": "passed",
+    "yaml_config_result": "passed; checked-in authorization remains false",
+    "synthetic_manifest_and_checksum_tests": "passed in focused test suite",
+    "synthetic_aggregate_reproduction_and_checksum_tests": "passed in focused test suite",
+    "historical_manifest_sidecars": "4 of 4 valid",
+    "git_diff_check": "passed; LF/CRLF conversion notices only",
+    "working_tree": "already dirty before this report update; preserved"
+  },
+  "not_independently_verified": [
+    "real predictor-profile count was not recomputed to avoid loading real observation rows",
+    "production results and full-run validator were not exercised",
+    "full-budget cache rate and runtime",
+    "Colab or Google Drive filesystem locking, atomicity and persistence behavior"
+  ],
+  "repository_integrity": {
+    "production_or_diagnostic_run_started_by_this_preflight": false,
+    "historical_outputs_modified": false,
+    "commit_or_push": false,
+    "preexisting_worktree_changes_preserved": true
+  }
+}

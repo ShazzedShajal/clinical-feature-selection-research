@@ -28,7 +28,11 @@ Primary protocol: 5×2 outer CV, 3-fold inner CV, 3-fold fitness CV, 3 optimizer
 
 ## Metrics
 
-MCC primary; F1, sensitivity, specificity, precision, ROC-AUC and PR-AUC/AP secondary.
+For `diabetes_compact_v1`, MCC is the singular primary evaluation metric
+(`primary_metric: mcc`). F1, accuracy, precision, sensitivity, specificity,
+ROC-AUC, average precision and Brier score are secondary. The pooled
+out-of-fold MCC is computed once from row-level predictions; it is not a mean
+of fold MCC values. Fold metrics and ranking means remain descriptive.
 
 ## Status
 
@@ -36,11 +40,14 @@ Implementation is partial and protocol-ready claims must be verified against sou
 
 ## Random Forest configuration
 
-The active protocol uses 300 trees for fitness evaluation, inner validation,
-and final model fitting. The 300 candidate-request budget is independent of
-the RF tree count. Using 300 trees for fitness evaluation increases
-computational cost compared with a smaller fitness RF; runtime must be
-measured and reported.
+The legacy primary protocol described here uses 300 trees for fitness
+evaluation, inner validation, and final model fitting. The 300 candidate-request
+budget is independent of the RF tree count. The separately configured
+`diabetes_compact_v1` protocol uses 50 trees at all three stages; see the
+[compact research protocol](../COMPACT_RESEARCH_PROTOCOL.md). The shared
+generic RF defaults remain 300 for legacy callers, while the compact runner
+passes its authoritative YAML counts explicitly. Runtime must be measured and
+reported for each protocol.
 
 ## Split-manifest and outer-test controls
 

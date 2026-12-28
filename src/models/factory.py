@@ -1,7 +1,7 @@
 """Final-evaluation classifiers (fixed hyperparameters, no tuning; see protocol).
 
-Fitness, inner-validation, and final RF stages use 300 trees in the active
-protocol.
+The generic RF default is 300 trees for legacy callers. The compact Diabetes
+runner passes its authoritative YAML tree count explicitly at every stage.
 """
 from __future__ import annotations
 

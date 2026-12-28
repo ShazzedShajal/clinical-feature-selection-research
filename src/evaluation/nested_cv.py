@@ -29,6 +29,10 @@ from ..feature_selection.fitness import (InnerCVEvaluator, FoldSpecificCVEvaluat
                                          make_fitness_classifier, safe_mcc)
 from ..feature_selection.mi import k_grid, mi_scores, mi_rank, top_k_mask
 from ..feature_selection.optimizers import OPTIMIZERS
+from ..execution.production_authorization import (
+    ProductionExecutionPermit,
+    authorize_compact_outer_fold,
+)
 from ..models.factory import make_final
 from ..preprocessing.fold_safe import fit_transform_fold
 from ..splits import partition_fingerprint
@@ -185,21 +189,22 @@ def _shap_by_original(model, fm, mask, X_explain):
     return out, sv
 
 
-def _protocol_shap_by_original(model, fm, mask, X_outer_train, dataset, repeat, fold, method,
+def _protocol_shap_by_original(model, fm, mask, X_outer_fold, dataset, repeat, fold, method,
                                alpha=None):
-    """Generate protocol SHAP only from outer-training observations."""
+    """Generate post-selection SHAP for held-out outer-fold observations."""
     base = {
         "dataset": dataset, "repeat": repeat, "fold": fold, "method": method, "alpha": alpha,
         "explainer_type": "shap.TreeExplainer(tree_path_dependent)",
-        "background_provenance": "outer_training_encoded_matrix; TreeExplainer tree_path_dependent background not separately sampled",
-        "explanation_provenance": "outer_training_encoded_matrix",
+        "background_provenance": "tree_path_dependent_internal_background",
+        "explanation_provenance": "held_out_outer_fold_encoded_matrix",
+        "explanation_sample_count": int(len(X_outer_fold)),
         "selected_features": _mask_names(mask, fm.original_names),
-        "outer_test_observations_used": False,
+        "outer_test_observations_used": True,
     }
     try:
         import shap
         expl = shap.TreeExplainer(model)
-        sv = expl.shap_values(X_outer_train)
+        sv = expl.shap_values(X_outer_fold)
         if isinstance(sv, list):
             sv = np.asarray(sv[1] if len(sv) > 1 else sv[0])
         else:
@@ -362,13 +367,24 @@ def _mi_eligibility(X_train, y_train, ftypes, names, seed):
     return eligible, mi_rank(scores)
 
 
-def run_outer_fold_protocol(ds, X, y, ftypes, rep, fold, tr_idx, te_idx, cfg,
-                            log=print):
+def run_outer_fold_protocol(
+    ds, X, y, ftypes, rep, fold, tr_idx, te_idx, cfg, log=print,
+    production_permit: ProductionExecutionPermit | None = None,
+):
     """New protocol-nested outer fold with fitness-CV MI eligibility.
 
     This orchestration is separate from the legacy run_outer_fold() so protocol
     infrastructure can be verified before replacing experiment entry points.
     """
+    authorize_compact_outer_fold(
+        cfg.get("compact_protocol_id"),
+        cfg.get("compact_execution_mode"),
+        rep,
+        fold,
+        production_permit,
+        dataset_id=ds,
+        runtime_config=cfg,
+    )
     fold_t0 = time.perf_counter()
     timeline = _RuntimeTimeline()
     timeline.start("outer_fold_setup", dataset=ds, repeat=rep, fold=fold)
@@ -576,7 +592,7 @@ def run_outer_fold_protocol(ds, X, y, ftypes, rep, fold, tr_idx, te_idx, cfg,
                         "evaluator": ev,
                     })
 
-        # Inner-validation candidate evaluation uses 300-tree final RF.
+        # Inner-validation candidate evaluation uses the frozen final RF size.
         pilot_stage("Inner fold preprocessing and fitness CV",
                     "COMPLETED", inner_fold=inner_fold)
         pilot_stage("Inner validation", inner_fold=inner_fold)
@@ -611,6 +627,7 @@ def run_outer_fold_protocol(ds, X, y, ftypes, rep, fold, tr_idx, te_idx, cfg,
                 "run": "baseline", "mcc": mcc,
                 "n_requests": 0, "n_unique": 0, "n_cache_hits": 0,
                 "n_classifier_fits": 1,
+                "n_estimators": cfg["inner_validation_rf_trees"],
             })
         for opt in cfg["optimizers"]:
             for run_record in [r for r in optimizer_results[opt]
@@ -645,7 +662,16 @@ def run_outer_fold_protocol(ds, X, y, ftypes, rep, fold, tr_idx, te_idx, cfg,
                 inner_val_records.append({
                     "optimizer": opt, "method": "MI+" + opt.upper() if run_record["hybrid"] else opt.upper(),
                     "hybrid": bool(run_record["hybrid"]), "inner_fold": inner_fold,
-                    "run": run_record["run"], "mcc": mcc,
+                    "run": run_record["run"],
+                    "seed": derive_seed(gseed, ds, rep, fold, inner_fold, opt,
+                                        run_record["hybrid"], run_record["run"]),
+                    "mcc": mcc,
+                    "best_fitness": run_record["result"]["best_fitness"],
+                    "best_inner_mcc": run_record["result"]["best_inner_mcc"],
+                    "best_effective_features_mean": run_record["result"]["best_effective_features_mean"],
+                    "p_total": run_record["result"]["p_total"],
+                    "n_estimators": cfg["inner_validation_rf_trees"],
+                    "selected_features": _mask_names(canonical, names),
                     "n_requests": run_record["result"]["n_requests"],
                     "n_unique": run_record["result"]["n_unique"],
                     "n_cache_hits": run_record["result"]["n_cache_hits"],
@@ -685,7 +711,7 @@ def run_outer_fold_protocol(ds, X, y, ftypes, rep, fold, tr_idx, te_idx, cfg,
     if diagnostics is not None:
         diagnostics.complete_stage("training_side_feature_selection")
 
-    # Complete outer-training fitness-CV and selected-optimizer rerun.
+    # Build outer-training fitness folds for each final method's independent runs.
     timeline.start("outer_training_preprocessing")
     outer_fitness_seed = derive_seed(gseed, ds, rep, fold, "outer_fitness")
     if ds == "early_diabetes_uci_529":
@@ -745,48 +771,6 @@ def run_outer_fold_protocol(ds, X, y, ftypes, rep, fold, tr_idx, te_idx, cfg,
     outer_fitness_mi_eligibility = [_mask_names(mask, names) for mask in eligibility]
     if diagnostics is not None:
         diagnostics.complete_stage("outer_training:mi_eligibility")
-    final_runs = []
-    if selected_optimizer is not None:
-        pilot_stage("Outer-training selected optimizer rerun")
-        timeline.start("outer_training_reruns", rerun_type="selected_optimizer",
-                       optimizer=selected_optimizer)
-        for run in range(cfg["optimizer_runs"]):
-            selected_stage = f"optimizer_run:{selected_optimizer}:selected_outer_training:run={run}"
-            timeline.start(selected_stage, outer_training=True,
-                           optimizer=selected_optimizer, rerun_type="selected",
-                           run=run)
-            selected_masks = ([np.ones(p, bool) for _ in outer_fitness_folds]
-                              if pilot_wrapper_only else eligibility)
-            selected_ranks = ([np.arange(p)[::-1] for _ in outer_fitness_folds]
-                              if pilot_wrapper_only else ranks)
-            outer_ev = FoldSpecificCVEvaluator(
-                outer_fitness_folds, selected_masks, selected_ranks, cfg["alpha_primary"],
-                cfg["budget"], derive_seed(gseed, ds, rep, fold, "outer_fitness_clf"),
-                cfg["fitness_n_estimators"],
-                partition_id=f"{ds}:{rep}:{fold}:outer:{run}",
-                log=log if cfg.get("instrument_bpso") else None,
-                diagnostics=(diagnostics.update if diagnostics is not None else None),
-                exact_fit_cache=bool(cfg.get("exact_fit_cache", False)),
-                n_jobs=int(cfg.get("n_jobs", 1)))
-            selected_result = OPTIMIZERS[selected_optimizer](
-                outer_ev, derive_seed(gseed, ds, rep, fold, selected_optimizer, run),
-                pop=cfg["pop"])
-            final_runs.append(selected_result)
-            timeline.end(
-                selected_stage,
-                candidate_requests=selected_result["n_requests"],
-                unique_evaluations=selected_result["n_unique"],
-                cache_hits=selected_result["n_cache_hits"],
-                rf_fit_count=selected_result["n_classifier_fits"],
-                total_rf_fit_time_s=selected_result["total_rf_fit_time_s"],
-                mean_rf_fit_time_s=selected_result["mean_rf_fit_time_s"])
-            if diagnostics is not None:
-                diagnostics.complete_stage(
-                    f"outer_training:selected_optimizer={selected_optimizer}:run={run}")
-        timeline.end("outer_training_reruns", rerun_type="selected_optimizer",
-                     optimizer=selected_optimizer)
-        pilot_stage("Outer-training selected optimizer rerun", "COMPLETED")
-
     # Final feature selection is completed from outer-training data before
     # outer-test observations are materialized.
     outer_mi_mask, outer_mi_rank = _mi_eligibility(Xtr, ytr, ftypes, names,
@@ -801,6 +785,7 @@ def run_outer_fold_protocol(ds, X, y, ftypes, rep, fold, tr_idx, te_idx, cfg,
             else {"ALL": np.ones(p, bool), "MI": outer_mi_mask}
         )
     method_canonical = {}
+    method_run_choices = {}
     method_runs = []
     all_eligibility = [np.ones(p, bool) for _ in outer_fitness_folds]
     all_ranks = [np.arange(p)[::-1] for _ in outer_fitness_folds]
@@ -843,11 +828,17 @@ def run_outer_fold_protocol(ds, X, y, ftypes, rep, fold, tr_idx, te_idx, cfg,
                 if diagnostics is not None:
                     diagnostics.complete_stage(
                         f"outer_training:optimizer={opt}:hybrid={hybrid}:run={run}")
-            result = min(enumerate(runs),
-                         key=lambda item: (item[1]["best_fitness"],
-                                           int(item[1]["best_mask"].sum()),
-                                           item[0]))[1]
+            chosen_run, result = min(
+                enumerate(runs),
+                key=lambda item: (item[1]["best_fitness"],
+                                  int(item[1]["best_mask"].sum()),
+                                  item[0]))
             method_canonical[method] = result["best_mask"].astype(bool)
+            method_run_choices[method] = {
+                "run": chosen_run,
+                "seed": runs[chosen_run]["_seed"],
+                "best_fitness": runs[chosen_run]["best_fitness"],
+            }
             method_runs.append((method, runs))
 
     method_masks.update({
@@ -881,7 +872,7 @@ def run_outer_fold_protocol(ds, X, y, ftypes, rep, fold, tr_idx, te_idx, cfg,
         Xa, Xte_final = outer_fm.subset(projected)
         model = make_final("random_forest",
                            derive_seed(gseed, ds, rep, fold, "final_protocol", method),
-                           n_estimators=cfg.get("final_rf_trees", 300))
+                           n_estimators=cfg["final_rf_trees"])
         rf_stage = f"rf_fit:final_model:{method}"
         timeline.start(rf_stage, role="final_model", method=method)
         model.fit(Xa, ytr)
@@ -903,14 +894,17 @@ def run_outer_fold_protocol(ds, X, y, ftypes, rep, fold, tr_idx, te_idx, cfg,
                           "run": "final", "model": "random_forest",
                           "test_index": te_idx.tolist(), "y_true": yte.tolist(),
                           "y_prob": prob.tolist(), "y_pred": pred.tolist()})
+        timeline.start("shap", method=method, sample_count=len(Xte_final))
         shap_rows.append(_protocol_shap_by_original(
-            model, outer_fm, projected, Xa, ds, rep, fold, method,
+            model, outer_fm, projected, Xte_final, ds, rep, fold, method,
             alpha=cfg["alpha_primary"]))
+        timeline.end("shap", method=method, sample_count=len(Xte_final))
         canonical = method_canonical.get(method, projected)
         selections.append({"dataset": ds, "repeat": rep, "fold": fold,
                            "method": method, "alpha": cfg["alpha_primary"],
                            "run": "final", "canonical_selected": _mask_names(canonical, names),
-                           "selected": _mask_names(projected, names)})
+                           "selected": _mask_names(projected, names),
+                           "aggregation": method_run_choices.get(method)})
     timeline.end("final_model_fitting")
     timeline.end("outer_test_evaluation")
     if diagnostics is not None:
@@ -923,11 +917,16 @@ def run_outer_fold_protocol(ds, X, y, ftypes, rep, fold, tr_idx, te_idx, cfg,
         "dataset": ds, "repeat": rep, "fold": fold,
         "optimizer": method, "method": method, "alpha": cfg["alpha_primary"],
         "run": run_id,
+        "n_estimators": cfg["fitness_n_estimators"],
         "seed": r["_seed"],
         "runtime_s": r["_runtime_s"],
         "convergence": r["convergence"],
         "best_so_far_fitness": r["convergence"][-1] if r["convergence"] else r["best_fitness"],
         "best_fitness": r["best_fitness"],
+        "best_inner_mcc": r["best_inner_mcc"],
+        "best_effective_features_mean": r["best_effective_features_mean"],
+        "p_total": r["p_total"],
+        "selected_features": _mask_names(r["best_mask"], names),
         "n_evals": r["n_evals"],
         "n_requests": r["n_requests"],
         "n_unique": r["n_unique"],
@@ -1043,7 +1042,9 @@ def run_outer_fold_protocol(ds, X, y, ftypes, rep, fold, tr_idx, te_idx, cfg,
         "optimizer_runs": optimizer_runs,
         "shap": shap_rows,
         "fold_runtime_s": time.perf_counter() - fold_t0,
-        "outer_run_requests": [r["n_requests"] for r in final_runs],
+        "outer_run_requests": [
+            run["n_requests"] for _, runs in method_runs for run in runs
+        ],
         "split_manifests": split_manifests,
         "inner_mi_eligibility": inner_mi_eligibility_records,
         "outer_fitness_mi_eligibility": outer_fitness_mi_eligibility,

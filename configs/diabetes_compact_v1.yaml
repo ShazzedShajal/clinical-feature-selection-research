@@ -1,0 +1,97 @@
+experiment:
+  name: diabetes_compact_v1
+  status: implementation_ready
+  dataset: early_diabetes_uci_529
+  dataset_path: data/raw/Diabetes/diabetes_data_upload.csv
+  dataset_sha256: 7889d9d0beb7dd1ccc58da99f72763f16afb259b5dbbaa086f8195366ff66137
+
+global_seed: 2026
+outer_seed: 2026
+seed_derivation: crc32_pipe_join_v1
+
+validation:
+  outer_splits: 5
+  outer_repeats: 1
+  inner_splits: 3
+  fitness_splits: 2
+  group_splitting: identical_predictor_profiles
+
+methods:
+  - ALL
+  - MI
+  - BPSO
+  - BGWO
+  - BGA
+  - MI+BPSO
+  - MI+BGWO
+  - MI+BGA
+
+feature_selection:
+  mutual_information_eligibility: top_ceil_half
+  optimizers:
+    - bpso
+    - bgwo
+    - bga
+  optimizer_runs: 2
+  candidate_requests_per_run: 100
+  population_size: 10
+  alpha: 0.95
+  objective:
+    formula: "alpha * (1 - mean_inner_cv_mcc) + (1 - alpha) * mean_effective_selected_features / p"
+    lower_is_better: true
+    compactness_denominator: p
+  run_aggregation:
+    rule: lowest_training_side_fold_aggregated_fitness
+    ties: smaller_canonical_feature_count_then_first_run
+
+models:
+  random_forest:
+    pilot_candidates: [50, 100, 150]
+    fitness_cv_trees: 50
+    inner_validation_trees: 50
+    final_trees: 50
+    selection_rule: "smallest candidate within 0.005 absolute mean validation F1 of the best matched-pilot candidate"
+    pilot_random_seed: 2026
+    pilot_requires_outer_test_isolation: true
+    pilot_report: experiments/pilot_runs/diabetes_compact_rf_pilot_20261227_200640/PILOT_REPORT.json
+    preprocessing_alignment_check: experiments/pilot_runs/diabetes_compact_rf_pilot_20261227_201915/PILOT_REPORT.json
+    matched_pilot_report: experiments/pilot_runs/rf_matched_pilot_20261227T211027Z/PILOT_REPORT.json
+    fixed_tree_count_basis: "user-approved 50-tree practical compactness choice from the three-seed production-preprocessing-aligned pilot; not a claim of statistical superiority"
+
+preprocessing:
+  fit_within_training_folds: true
+  encoding: categorical_and_numeric_fold_safe
+
+cache:
+  exact_fit_model_cache: false
+  reason: "Candidate cache keys are fold-specific and exact; a fitted-model cache is disabled until a controlled benchmark shows a benefit."
+  candidate_request_cache: true
+
+shap:
+  explainer: shap.TreeExplainer
+  tree_path_dependent: true
+  explanation_scope: held_out_outer_fold_observations
+  aggregation: mean_absolute_shap_per_original_feature
+  must_not_influence_selection: true
+
+reporting:
+  primary_metric: mcc
+  secondary_metrics:
+    - f1
+    - accuracy
+    - precision
+    - sensitivity
+    - specificity
+    - roc_auc
+    - average_precision
+    - brier
+  row_level_metric_aggregation: pooled_out_of_fold_predictions
+  ranking_metric_aggregation: unweighted_outer_fold_mean
+  fold_dispersion: sample_standard_deviation_ddof1
+  pooled_ranking_metrics: false
+  observation_weighting: row_weighted_duplicate_profiles_retained
+  repeated_cv_aggregation: aggregate_within_repeat_then_average_repeat_summaries
+
+execution:
+  n_jobs: 1
+  full_main_experiment_authorized: false

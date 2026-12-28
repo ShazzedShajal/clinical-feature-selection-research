@@ -72,8 +72,8 @@ def test_protocol_shap_uses_outer_training_and_records_provenance(monkeypatch):
     row = _protocol_shap_by_original(
         object(), fm, mask, np.ones((4, 2)), "dataset", 0, 0, "ALL")
     assert row["status"] == "complete"
-    assert row["outer_test_observations_used"] is False
-    assert row["explanation_provenance"] == "outer_training_encoded_matrix"
+    assert row["outer_test_observations_used"] is True
+    assert row["explanation_provenance"] == "held_out_outer_fold_encoded_matrix"
     assert row["selected_features"] == ["a", "b"]
 
 

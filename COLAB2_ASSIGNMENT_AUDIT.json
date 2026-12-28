@@ -1,0 +1,81 @@
+{
+  "repository_commit": "80c18d47c5177d3d84d2866cfc8b35aefd09545e",
+  "eligible_units": 37,
+  "assigned_units": 36,
+  "excluded_running_identity": {
+    "experiment": "primary",
+    "dataset": "early_diabetes_uci_529",
+    "repeat": 0,
+    "fold": 2,
+    "alpha": 0.95
+  },
+  "overlap_with_running_colab1": 0,
+  "overlap_with_committed_worker_assignments": {
+    "worker_1_units.csv": 13,
+    "worker_2_units.csv": 11,
+    "worker_3_units.csv": 12
+  },
+  "duplicate_units_across_colab2": 0,
+  "missing_eligible_units": [],
+  "excluded_fold0_units_remaining": 0,
+  "assignment_sha256": "1e8750d2e0c9ed94ff3f01302e0b2d3d4bcf8c8bea0c85c6321697a190b4e586",
+  "persistent_storage": {
+    "account": "Colab 2 owned Google account",
+    "base": "/content/drive/MyDrive/Colab2_ClinicalFeatureSelection_20261226",
+    "staging": "/content/drive/MyDrive/Colab2_ClinicalFeatureSelection_20261226/staging/worker_colab2",
+    "backup": "/content/drive/MyDrive/Colab2_ClinicalFeatureSelection_20261226/backups",
+    "overlap_with_colab1": false,
+    "overlap_with_old_parallel_staging": false
+  },
+  "dry_run": {
+    "primary": {
+      "selected_units": 18,
+      "real_dataset_load": false,
+      "outer_test_vault_access": false,
+      "real_experiment_started": false
+    },
+    "sens_alpha": {
+      "selected_units": 18,
+      "real_dataset_load": false,
+      "outer_test_vault_access": false,
+      "real_experiment_started": false
+    }
+  },
+  "final_safety_correction": {
+    "status": "READY_FOR_COLAB2_EXECUTION",
+    "persistent_storage_required": true,
+    "temporary_output_storage": false,
+    "required_uploaded_files_verified": true,
+    "helper_scripts_localized": [
+      "scripts/verify_colab2_preflight.py",
+      "scripts/backup_colab2_results.py"
+    ],
+    "real_experiment_started": false
+  },
+  "counts": {
+    "by_worker_experiment": {
+      "primary": 18,
+      "sens_alpha": 18
+    },
+    "by_dataset": {
+      "cleveland_uci_45": 20,
+      "early_diabetes_uci_529": 16
+    },
+    "by_alpha": {
+      "0.9": 9,
+      "0.95": 18,
+      "0.98": 9
+    },
+    "by_repeat": {
+      "0": 26,
+      "1": 10
+    },
+    "by_fold": {
+      "0": 5,
+      "1": 8,
+      "2": 7,
+      "3": 8,
+      "4": 8
+    }
+  }
+}
